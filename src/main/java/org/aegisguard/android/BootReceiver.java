@@ -33,7 +33,7 @@ public class BootReceiver extends BroadcastReceiver {
             boolean autoStart = settingsPrefs.getBoolean("auto_start_on_boot", true);
             boolean wasShieldActive = statsPrefs.getBoolean("shield_enabled", true);
 
-            if (autoStart && wasShieldActive) {
+            if (autoStart && wasShieldActive && !AegisWatchdogReceiver.isAnotherVpnActive(context)) {
                 // Verify VPN preparation is already approved
                 if (VpnService.prepare(context) == null) {
                     Intent startIntent = new Intent(context, AegisVpnService.class);

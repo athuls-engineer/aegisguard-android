@@ -2,6 +2,16 @@
 
 All notable changes to the **AegisGuard** Android project are documented in this file.
 
+## [3.1.13] - 2026-12-27
+### Highlights: Respect Other VPNs — Stop Overriding / Hijacking User VPN Connections
+- **Fixed `onRevoke()` Auto-Resurrection Bug (`AegisVpnService.java`)**:
+  - Previously, when you connected another VPN (causing Android to revoke AegisGuard's VPN slot), `onRevoke()` called `stopVpn(false)`, leaving `shield_enabled = true` and `sUserExplicitStop = false`.
+  - That caused `onRevoke()`, `onDestroy()`, and the VPN worker loop exit to fire a 300ms `AlarmManager` resurrection via `AegisWatchdogReceiver`, immediately kicking off and overriding the other VPN.
+  - `onRevoke()` now calls `stopVpn(true)` and `stopSelf()`, cleanly stepping aside, cancelling all watchdog alarms, and updating the UI/Quick Settings tile to Off.
+- **Active VPN Detection Guard (`AegisWatchdogReceiver.java` & `BootReceiver.java`)**:
+  - Added `AegisWatchdogReceiver.isAnotherVpnActive(Context)` checking `NetworkCapabilities.TRANSPORT_VPN`.
+  - `AegisWatchdogReceiver`, `BootReceiver`, and `AegisVpnService.onDestroy()` now refuse to auto-start or resurrect AegisGuard whenever another VPN is active on the device.
+
 ## [3.1.12] - 2026-11-15
 ### Highlights: Lightning-Fast YouTube & Website Loading, Type 65 HTTPS Stalling Elimination & Socket Concurrency Overhaul
 - **Eliminated 350ms Stalling Bug on Type 65 (`TYPE_HTTPS` RFC 9460) Queries**:

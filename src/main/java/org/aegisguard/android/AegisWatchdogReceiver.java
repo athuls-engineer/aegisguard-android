@@ -6,6 +6,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.PowerManager;
@@ -57,6 +60,14 @@ public class AegisWatchdogReceiver extends BroadcastReceiver {
             if (shouldBeRunning) {
                 boolean running = AegisVpnService.isRunning.get();
                 if (!running) {
+                    if (isAnotherVpnActive(context)) {
+                        Log.i(TAG, "Another VPN is currently active. Stepping aside and pausing watchdog.");
+                        SharedPreferences.Editor editor = statsPrefs.edit();
+                        editor.putBoolean("shield_enabled", false);
+                        editor.apply();
+                        cancelWatchdog(context);
+                        return;
+                    }
                     Log.w(TAG, "AegisGuard was killed or stopped unexpectedly! Resurrecting 24/7 service...");
                     if (VpnService.prepare(context) == null) {
                         Intent startIntent = new Intent(context, AegisVpnService.class);
@@ -129,6 +140,10 @@ public class AegisWatchdogReceiver extends BroadcastReceiver {
             SharedPreferences statsPrefs = context.getSharedPreferences("aegis_stats_prefs", Context.MODE_PRIVATE);
             boolean shouldBeRunning = statsPrefs.getBoolean("shield_enabled", true);
             if (!shouldBeRunning) return; // Honor explicit user stop
+            if (isAnotherVpnActive(context)) {
+                Log.i(TAG, "Another VPN is active; skipping immediate resurrection.");
+                return;
+            }
 
             AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
@@ -150,6 +165,31 @@ public class AegisWatchdogReceiver extends BroadcastReceiver {
         } catch (Throwable t) {
             Log.w(TAG, "Could not trigger immediate resurrection: " + t.getMessage());
         }
+    }
+
+    /**
+     * Returns true if another VPN transport is currently active on the device.
+     * Used to ensure AegisGuard never hijacks or overrides another VPN the user connected.
+     */
+    public static boolean isAnotherVpnActive(Context context) {
+        if (context == null) return false;
+        try {
+            if (AegisVpnService.isRunning.get()) return false;
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Network[] networks = cm.getAllNetworks();
+                if (networks != null) {
+                    for (Network net : networks) {
+                        NetworkCapabilities caps = cm.getNetworkCapabilities(net);
+                        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     /**

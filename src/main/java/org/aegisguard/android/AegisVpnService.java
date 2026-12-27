@@ -476,7 +476,7 @@ public class AegisVpnService extends VpnService implements Runnable {
             sInstance = null;
         }
 
-        if (!explicit) {
+        if (!explicit && !AegisWatchdogReceiver.isAnotherVpnActive(getApplicationContext())) {
             Log.w(TAG, "AegisVpnService destroyed by OS while shield was active. Triggering 24/7 resurrection watchdog!");
             AegisWatchdogReceiver.triggerImmediateResurrection(getApplicationContext());
         }
@@ -486,11 +486,9 @@ public class AegisVpnService extends VpnService implements Runnable {
 
     @Override
     public void onRevoke() {
-        Log.w(TAG, "AegisGuard VPN permission revoked by system or network reset");
-        stopVpn(false);
-        if (!sUserExplicitStop) {
-            AegisWatchdogReceiver.scheduleWatchdog(getApplicationContext());
-        }
+        Log.i(TAG, "AegisGuard VPN revoked (another VPN connected or user disconnected in system settings). Stepping aside.");
+        stopVpn(true);
+        stopSelf();
         super.onRevoke();
     }
 
