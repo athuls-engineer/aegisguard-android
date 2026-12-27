@@ -1,16 +1,27 @@
 import os
 import re
+import sys
 
-with open(os.path.join(os.path.dirname(__file__), "..", "src", "main", "res", "layout", "activity_main.xml"), "r", encoding="utf-8") as f:
-    main_xml = f.read()
-xml_ids = set(re.findall(r'android:id="@\+id/([a-zA-Z0-9_]+)"', main_xml))
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+PAIRS = [
+    ("src/main/res/layout/activity_main.xml", "src/main/java/org/aegisguard/android/MainActivity.java"),
+    ("src/main/res/layout/activity_settings.xml", "src/main/java/org/aegisguard/android/SettingsActivity.java"),
+]
 
-with open(os.path.join(os.path.dirname(__file__), "..", "src", "main", "java", "org", "aegisguard", "android", "MainActivity.java"), "r", encoding="utf-8") as f:
-    main_java = f.read()
-java_ids = set(re.findall(r'findViewById\(R\.id\.([a-zA-Z0-9_]+)\)', main_java))
-java_ids.update(re.findall(r'R\.id\.([a-zA-Z0-9_]+)', main_java))
+had_error = False
+for xml_rel, java_rel in PAIRS:
+    with open(os.path.join(ROOT, xml_rel), "r", encoding="utf-8") as f:
+        xml_content = f.read()
+    with open(os.path.join(ROOT, java_rel), "r", encoding="utf-8") as f:
+        java_content = f.read()
 
-missing_in_xml = java_ids - xml_ids
-# Filter out standard system IDs or non-activity_main IDs if any
-print(f"Total XML IDs: {len(xml_ids)}, Java referenced IDs: {len(java_ids)}")
-print(f"Missing in XML: {missing_in_xml}")
+    xml_ids = set(re.findall(r'android:id="@\+id/([a-zA-Z0-9_]+)"', xml_content))
+    java_ids = set(re.findall(r'R\.id\.([a-zA-Z0-9_]+)', java_content))
+    missing = sorted(java_ids - xml_ids)
+
+    print(f"[{os.path.basename(xml_rel)} <-> {os.path.basename(java_rel)}] XML IDs: {len(xml_ids)}, Java IDs: {len(java_ids)}, Missing: {missing}")
+    if missing:
+        had_error = True
+
+if had_error:
+    sys.exit(1)

@@ -2,6 +2,31 @@
 
 All notable changes to the **AegisGuard** Android project are documented in this file.
 
+## [3.1.15] - 2026-12-27
+### Highlights: DNS Question/TxID Verification, Real Answer TTLs, Reduced UDP Amplification & Full Audit Polish
+- **DNS Response Integrity (`DnsPacketParser.java`, `DnsForwarder.java`)**:
+  - Randomized outgoing upstream DNS TxIDs with `SecureRandom` and restored the client's original TxID before returning/caching.
+  - Added `DnsPacketParser.matchesQuestion()` to verify every received DNS response's `QNAME` and `QTYPE` match the outgoing query.
+  - Added `DnsPacketParser.extractMinAnswerTtlSeconds()` and honored real upstream TTLs (clamped `30s`–`3600s`, fallback `300s`), lowering stale-while-revalidate grace from 7 days to 24 hours.
+  - Tuned Wave 1 upstream racing from 4 resolvers down to 2 (Google + Cloudflare for web; Google + Physical ISP for streaming/CDNs), escalating on retry to halve unnecessary UDP amplification.
+  - Deduplicated `prewarmHotDomains()` with `AtomicBoolean isPrewarming`.
+  - Removed dead `createServfailResponse()`.
+- **FilterEngine Hardening (`FilterEngine.java`)**:
+  - Fixed the final default-locale `.toLowerCase()` inside `isEssentialService()` to `Locale.US`.
+  - Added `MALWARE_DOMAINS` to the fast-path check inside `isEssentialService()`.
+  - Removed `conviva.com` (video analytics) from `isEssentialService()`.
+  - Replaced Java reflection (`Class.forName`) in `notifyCacheInvalidated()` with an explicit `setCacheInvalidationCallback()`.
+- **UI, Service, CI & Cleanup**:
+  - Removed unused `TeslaShieldView.java`.
+  - Flushed DNS cache on category switch toggles in `SettingsActivity.java` and unified dialogs to dark theme.
+  - Lowered ongoing silent notification channel/priority to `IMPORTANCE_LOW`/`PRIORITY_LOW` and replaced hardcoded `"100% Protected"` / `"< 0.01 ms"` strings with honest labels (`AegisVpnService.java`).
+  - Upgraded `tools/verify_ids.py` to validate both `activity_main.xml` and `activity_settings.xml` and exit non-zero on missing IDs.
+  - Added `AegisAuditUnitTest.java` (26 targeted regression checks).
+- **Verification**:
+  - `AegisAuditUnitTest`: **26 / 26 passed (0 failed)**.
+  - `AegisGuardStressTest`: **100,000 / 100,000 (100.00%)** in 889 ms (112,486/sec; `0.0178 ms/domain`).
+  - **TurtleCute**: **126/126**, **D3Host**: **131/131**, **CanYouBlockIt**: **26/26**, **AdBlock-Tester External**: **13/13**.
+
 ## [3.1.14] - 2026-12-27
 ### Highlights: Complete Security, Reliability & Platform-Compliance Hardening (Full Audit Fixes)
 - **Critical Fixes**:

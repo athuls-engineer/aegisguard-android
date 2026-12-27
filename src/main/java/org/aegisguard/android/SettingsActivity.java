@@ -321,6 +321,7 @@ public class SettingsActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_BLOCK_ADS, isChecked).apply();
                 FilterEngine.blockAds = isChecked;
+                DnsForwarder.clearCacheGlobal();
             }
         });
 
@@ -329,6 +330,7 @@ public class SettingsActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_BLOCK_POPUPS, isChecked).apply();
                 FilterEngine.blockPopups = isChecked;
+                DnsForwarder.clearCacheGlobal();
             }
         });
 
@@ -337,6 +339,7 @@ public class SettingsActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_BLOCK_TRACKERS, isChecked).apply();
                 FilterEngine.blockTrackers = isChecked;
+                DnsForwarder.clearCacheGlobal();
             }
         });
 
@@ -345,6 +348,7 @@ public class SettingsActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_BLOCK_FINGERPRINT, isChecked).apply();
                 FilterEngine.blockFingerprint = isChecked;
+                DnsForwarder.clearCacheGlobal();
             }
         });
 
@@ -353,6 +357,7 @@ public class SettingsActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_BLOCK_OEM, isChecked).apply();
                 FilterEngine.blockOem = isChecked;
+                DnsForwarder.clearCacheGlobal();
             }
         });
 
@@ -361,6 +366,7 @@ public class SettingsActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_BLOCK_MALWARE, isChecked).apply();
                 FilterEngine.blockMalware = isChecked;
+                DnsForwarder.clearCacheGlobal();
             }
         });
 
@@ -369,6 +375,7 @@ public class SettingsActivity extends Activity {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.edit().putBoolean(KEY_BLOCK_CRYPTOMINERS, isChecked).apply();
                 FilterEngine.blockCryptominers = isChecked;
+                DnsForwarder.clearCacheGlobal();
             }
         });
 
@@ -511,7 +518,7 @@ public class SettingsActivity extends Activity {
             "🗑️ Clear All Custom Rules"
         };
 
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("User Custom Rules Manager")
             .setItems(options, new DialogInterface.OnClickListener() {
                 @Override
@@ -543,7 +550,7 @@ public class SettingsActivity extends Activity {
         et.setHint(isWhitelist ? "e.g., mysite.com (no https://)" : "e.g., badsite.com (no https://)");
         et.setPadding(32, 24, 32, 24);
 
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(isWhitelist ? "Add Whitelist Domain" : "Add Blacklist Domain")
             .setMessage(isWhitelist ? "This domain and all subdomains will ALWAYS bypass adblocking." : "This domain and all subdomains will ALWAYS be blocked.")
             .setView(et)
@@ -580,7 +587,7 @@ public class SettingsActivity extends Activity {
         }
 
         final String[] items = rulesList.toArray(new String[0]);
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle((isWhitelist ? "Custom Whitelist" : "Custom Blacklist") + " (Tap to Remove)")
             .setItems(items, new DialogInterface.OnClickListener() {
                 @Override
@@ -598,7 +605,7 @@ public class SettingsActivity extends Activity {
 
     private void showSnoozeDialog() {
         if (AegisVpnService.isPaused()) {
-            new AlertDialog.Builder(this)
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Protection Snoozed")
                 .setMessage("Defense is currently paused. Resume now?")
                 .setPositiveButton("Resume Protection", new DialogInterface.OnClickListener() {
@@ -622,7 +629,7 @@ public class SettingsActivity extends Activity {
             "⏸️ Snooze for 15 Minutes",
             "⏸️ Snooze for 1 Hour"
         };
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Snooze Protection")
             .setItems(options, new DialogInterface.OnClickListener() {
                 @Override
@@ -642,7 +649,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void showResetConfirmDialog() {
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(R.string.dialog_reset_title)
             .setMessage(R.string.dialog_reset_message)
             .setPositiveButton(R.string.dialog_confirm_reset, new DialogInterface.OnClickListener() {
@@ -661,7 +668,7 @@ public class SettingsActivity extends Activity {
         String currentKey = prefs.getString(KEY_DNS_PROVIDER, "racing");
         int selectedIndex = getProviderIndex(currentKey);
 
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(R.string.upstream_dns_title)
             .setSingleChoiceItems(dnsProviderNames, selectedIndex, new DialogInterface.OnClickListener() {
                 @Override
@@ -688,7 +695,7 @@ public class SettingsActivity extends Activity {
         input.setHint("e.g., 45.90.28.0 or 192.168.1.1");
         input.setPadding(32, 24, 32, 24);
 
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Custom Upstream DNS Server")
             .setMessage("Enter the IPv4 address of your custom DNS resolver (NextDNS, Pi-hole, AdGuard Home, or ISP gateway):")
             .setView(input)
@@ -817,7 +824,7 @@ public class SettingsActivity extends Activity {
                             }
                         }
 
-                        new AlertDialog.Builder(SettingsActivity.this)
+                        new AlertDialog.Builder(SettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                             .setTitle("DNS Latency Benchmark")
                             .setMessage("Live response times to upstream resolvers:\n\n" + finalMsg + 
                                 "\nEngine Strategy:\n" +
@@ -922,7 +929,7 @@ public class SettingsActivity extends Activity {
                     updateBypassAppsDisplay();
 
                     if (AegisVpnService.isRunning.get()) {
-                        new AlertDialog.Builder(SettingsActivity.this)
+                        new AlertDialog.Builder(SettingsActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                             .setTitle("Reconnect Required")
                             .setMessage("Bypass list updated (" + newDisallowed.size() + " apps). Reconnect AegisGuard now to apply split tunneling immediately?")
                             .setPositiveButton("Reconnect Now", new DialogInterface.OnClickListener() {

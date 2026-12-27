@@ -516,6 +516,93 @@ public class DnsPacketParser {
     }
 
     /**
+     * Parses a DNS response and verifies its Question section matches expected QNAME and QTYPE.
+     * Prevents accepting delayed/spoofed responses for a different domain under a colliding TxID.
+     */
+    public static boolean matchesQuestion(byte[] dnsPayload, String expectedQName, int expectedQType) {
+        if (dnsPayload == null || dnsPayload.length < 12 || expectedQName == null || expectedQName.isEmpty()) {
+            return false;
+        }
+        int flags = ((dnsPayload[2] & 0xFF) << 8) | (dnsPayload[3] & 0xFF);
+        if ((flags & 0x8000) == 0) return false; // Must be a response (QR=1)
+
+        int qdCount = ((dnsPayload[4] & 0xFF) << 8) | (dnsPayload[5] & 0xFF);
+        if (qdCount < 1) return false;
+
+        int pos = 12;
+        StringBuilder qname = new StringBuilder();
+        while (pos < dnsPayload.length) {
+            int len = dnsPayload[pos] & 0xFF;
+            if (len == 0) {
+                pos++;
+                break;
+            }
+            if ((len & 0xC0) != 0) return false; // Uncompressed question expected
+            pos++;
+            if (len > 63 || pos + len > dnsPayload.length || qname.length() + len > 255) return false;
+            for (int i = 0; i < len; i++) {
+                qname.append((char) dnsPayload[pos + i]);
+            }
+            qname.append('.');
+            pos += len;
+        }
+        if (qname.length() == 0) return false;
+        qname.setLength(qname.length() - 1);
+        if (pos + 4 > dnsPayload.length) return false;
+
+        int qType = ((dnsPayload[pos] & 0xFF) << 8) | (dnsPayload[pos + 1] & 0xFF);
+        String actual = qname.toString().toLowerCase(java.util.Locale.US);
+        String expected = expectedQName.toLowerCase(java.util.Locale.US);
+        if (expected.endsWith(".")) expected = expected.substring(0, expected.length() - 1);
+        return qType == expectedQType && actual.equals(expected);
+    }
+
+    /**
+     * Extracts the minimum TTL (in seconds) across all Answer records of a DNS response.
+     * Returns -1 if no valid answer TTL is present.
+     */
+    public static int extractMinAnswerTtlSeconds(byte[] dnsPayload) {
+        if (dnsPayload == null || dnsPayload.length < 12) return -1;
+        int qdCount = ((dnsPayload[4] & 0xFF) << 8) | (dnsPayload[5] & 0xFF);
+        int anCount = ((dnsPayload[6] & 0xFF) << 8) | (dnsPayload[7] & 0xFF);
+        if (anCount <= 0) return -1;
+
+        int pos = 12;
+        for (int q = 0; q < qdCount && pos < dnsPayload.length; q++) {
+            while (pos < dnsPayload.length) {
+                int len = dnsPayload[pos] & 0xFF;
+                if (len == 0) { pos++; break; }
+                if ((len & 0xC0) == 0xC0) { pos += 2; break; }
+                pos += 1 + len;
+            }
+            pos += 4;
+        }
+
+        int minTtl = Integer.MAX_VALUE;
+        boolean found = false;
+        for (int a = 0; a < anCount && pos < dnsPayload.length; a++) {
+            while (pos < dnsPayload.length) {
+                int len = dnsPayload[pos] & 0xFF;
+                if (len == 0) { pos++; break; }
+                if ((len & 0xC0) == 0xC0) { pos += 2; break; }
+                pos += 1 + len;
+            }
+            if (pos + 10 > dnsPayload.length) break;
+            long ttl = ((dnsPayload[pos + 4] & 0xFFL) << 24) |
+                       ((dnsPayload[pos + 5] & 0xFFL) << 16) |
+                       ((dnsPayload[pos + 6] & 0xFFL) << 8) |
+                       (dnsPayload[pos + 7] & 0xFFL);
+            int rdLength = ((dnsPayload[pos + 8] & 0xFF) << 8) | (dnsPayload[pos + 9] & 0xFF);
+            pos += 10 + rdLength;
+            if (ttl >= 0 && ttl < Integer.MAX_VALUE) {
+                minTtl = Math.min(minTtl, (int) ttl);
+                found = true;
+            }
+        }
+        return found ? minTtl : -1;
+    }
+
+    /**
      * Checks if a raw DNS response contains at least one valid, non-sinkhole record.
      * Overloaded to handle query type (qType) awareness:
      * - For non-A/AAAA queries (such as TYPE_HTTPS 65, CNAME 5, TXT 16, SRV 33), if ANCOUNT > 0, returns true immediately.

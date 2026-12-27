@@ -141,11 +141,19 @@ public class FilterEngine {
         return removed;
     }
 
+    private static volatile Runnable sCacheInvalidationCallback = null;
+
+    public static void setCacheInvalidationCallback(Runnable callback) {
+        sCacheInvalidationCallback = callback;
+    }
+
     private static void notifyCacheInvalidated() {
-        try {
-            Class<?> clazz = Class.forName("org.aegisguard.android.DnsForwarder");
-            clazz.getMethod("clearCacheGlobal").invoke(null);
-        } catch (Throwable ignored) {}
+        Runnable cb = sCacheInvalidationCallback;
+        if (cb != null) {
+            try {
+                cb.run();
+            } catch (Throwable ignored) {}
+        }
     }
 
     public static boolean isCustomWhitelisted(String domain) {
@@ -788,14 +796,15 @@ public class FilterEngine {
      */
     public static boolean isEssentialService(String rawDomain) {
         if (rawDomain == null) return false;
-        String domain = rawDomain.trim().toLowerCase();
+        String domain = rawDomain.trim().toLowerCase(java.util.Locale.US);
         if (domain.endsWith(".")) {
             domain = domain.substring(0, domain.length() - 1);
         }
 
         // Never whitelist known telemetry, fingerprinting or ad beacons even if hosted on major platform domains
         if (AD_DOMAINS.contains(domain) || TRACKER_DOMAINS.contains(domain) || FINGERPRINT_DOMAINS.contains(domain) ||
-            OEM_DOMAINS.contains(domain) || POPUP_DOMAINS.contains(domain) || CRYPTOMINER_DOMAINS.contains(domain)) {
+            OEM_DOMAINS.contains(domain) || POPUP_DOMAINS.contains(domain) || CRYPTOMINER_DOMAINS.contains(domain) ||
+            MALWARE_DOMAINS.contains(domain)) {
             return false;
         }
         String curCheck = domain;
@@ -893,7 +902,6 @@ public class FilterEngine {
             domain.equals("hotstar-cdn.net") || domain.endsWith(".hotstar-cdn.net") ||
             domain.equals("starott.com") || domain.endsWith(".starott.com") ||
             domain.equals("jiocinema.com") || domain.endsWith(".jiocinema.com") ||
-            domain.equals("conviva.com") || domain.endsWith(".conviva.com") ||
             domain.equals("onetrust.com") || domain.endsWith(".onetrust.com") ||
             domain.equals("disneyplus.com") || domain.endsWith(".disneyplus.com") ||
             domain.equals("primevideo.com") || domain.endsWith(".primevideo.com") ||

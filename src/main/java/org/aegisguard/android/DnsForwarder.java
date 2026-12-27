@@ -48,9 +48,13 @@ public class DnsForwarder {
     private static final int SOCKET_TIMEOUT_MS = 2500;
     private static final int RETRY_INTERVAL_MS = 120;
     private static final int SECOND_RETRY_INTERVAL_MS = 350;
-    private static final long FRESH_TTL_MS = 600_000L; // 10 minutes fresh (eliminates redundant background traffic)
-    private static final long STALE_USABLE_MS = 7 * 24 * 60 * 60 * 1000L; // 7 days (prevents website failure after a few days)
+    private static final long MIN_FRESH_TTL_MS = 30_000L;    // 30 seconds minimum
+    private static final long DEFAULT_FRESH_TTL_MS = 300_000L; // 5 minutes fallback if no answer TTL
+    private static final long MAX_FRESH_TTL_MS = 3_600_000L; // 1 hour maximum
+    private static final long STALE_USABLE_MS = 24 * 60 * 60 * 1000L; // 24 hours stale-while-revalidate grace
     private static final int MAX_CACHE_ENTRIES = 8192;
+    private static final java.security.SecureRandom sTxRng = new java.security.SecureRandom();
+    private final java.util.concurrent.atomic.AtomicBoolean isPrewarming = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private static class CacheEntry {
         final byte[] rawPayload;
@@ -98,6 +102,12 @@ public class DnsForwarder {
     public DnsForwarder(VpnService vpnService) {
         this.vpnService = vpnService;
         sInstance = this;
+        FilterEngine.setCacheInvalidationCallback(new Runnable() {
+            @Override
+            public void run() {
+                clearCacheGlobal();
+            }
+        });
         android.content.SharedPreferences sp = vpnService.getSharedPreferences("aegis_settings_prefs", Context.MODE_PRIVATE);
         this.selectedProvider = sp.getString("dns_provider", "racing");
         initDefaultUpstreams();
@@ -511,13 +521,19 @@ public class DnsForwarder {
                 }
             }
 
-            // Wave 1: Race top 4 resolvers in parallel (eliminates UDP burst router drops)
-            int sendCount = Math.min(targets.size(), 4);
+            // Wave 1: Race top 2 resolvers in parallel (cuts UDP amplification in half while keeping instant speed)
+            int sendCount = Math.min(targets.size(), 2);
+            // Randomize upstream TxID to reduce collision/spoofing surface on reused sockets
+            int upstreamTxId = sTxRng.nextInt(0x10000);
+            byte[] outgoingQuery = Arrays.copyOf(queryPayload, queryPayload.length);
+            outgoingQuery[0] = (byte) ((upstreamTxId >> 8) & 0xFF);
+            outgoingQuery[1] = (byte) (upstreamTxId & 0xFF);
+
             for (int i = 0; i < sendCount; i++) {
                 InetAddress server = targets.get(i);
                 if (server != null) {
                     try {
-                        DatagramPacket sendPacket = new DatagramPacket(queryPayload, queryPayload.length, server, 53);
+                        DatagramPacket sendPacket = new DatagramPacket(outgoingQuery, outgoingQuery.length, server, 53);
                         socket.send(sendPacket);
                     } catch (Exception ignored) {}
                 }
@@ -551,7 +567,7 @@ public class DnsForwarder {
                         InetAddress server = targets.get(i);
                         if (server != null) {
                             try {
-                                DatagramPacket retryPacket = new DatagramPacket(queryPayload, queryPayload.length, server, 53);
+                                DatagramPacket retryPacket = new DatagramPacket(outgoingQuery, outgoingQuery.length, server, 53);
                                 socket.send(retryPacket);
                             } catch (Exception ignored) {}
                         }
@@ -566,7 +582,7 @@ public class DnsForwarder {
                         InetAddress server = targets.get(i);
                         if (server != null) {
                             try {
-                                DatagramPacket retryPacket = new DatagramPacket(queryPayload, queryPayload.length, server, 53);
+                                DatagramPacket retryPacket = new DatagramPacket(outgoingQuery, outgoingQuery.length, server, 53);
                                 socket.send(retryPacket);
                             } catch (Exception ignored) {}
                         }
@@ -589,8 +605,14 @@ public class DnsForwarder {
                     InetAddress fromAddr = recvPacket.getAddress();
                     if (respLen >= 12 && fromAddr != null && targets.contains(fromAddr)) {
                         int respTxId = ((recvBuffer[0] & 0xFF) << 8) | (recvBuffer[1] & 0xFF);
-                        if (respTxId == expectedTxId) {
+                        if (respTxId == upstreamTxId) {
                             byte[] respCopy = Arrays.copyOf(recvBuffer, respLen);
+                            if (!DnsPacketParser.matchesQuestion(respCopy, qName, qType)) {
+                                continue;
+                            }
+                            // Restore client's original TxID before caching/returning
+                            respCopy[0] = (byte) ((expectedTxId >> 8) & 0xFF);
+                            respCopy[1] = (byte) (expectedTxId & 0xFF);
                             int rcode = respCopy[3] & 0x0F;
                             int ancount = ((respCopy[6] & 0xFF) << 8) | (respCopy[7] & 0xFF);
 
@@ -639,19 +661,6 @@ public class DnsForwarder {
         }
     }
 
-    private static byte[] createServfailResponse(byte[] queryPayload, int txId) {
-        if (queryPayload == null || queryPayload.length < 12) return null;
-        byte[] resp = Arrays.copyOf(queryPayload, queryPayload.length);
-        resp[0] = (byte) ((txId >> 8) & 0xFF);
-        resp[1] = (byte) (txId & 0xFF);
-        resp[2] = (byte) 0x81; // QR=1, RD=1
-        resp[3] = (byte) 0x82; // RA=1, RCODE=2 (SERVFAIL)
-        resp[6] = 0x00; resp[7] = 0x00; // ANCOUNT = 0
-        resp[8] = 0x00; resp[9] = 0x00; // NSCOUNT = 0
-        resp[10] = 0x00; resp[11] = 0x00; // ARCOUNT = 0
-        return resp;
-    }
-
     private final java.util.concurrent.atomic.AtomicBoolean isEvicting = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private void putCache(String key, byte[] rawResponse) {
@@ -697,7 +706,14 @@ public class DnsForwarder {
                 break;
             }
         }
-        cache.put(key, new CacheEntry(rawResponse, FRESH_TTL_MS));
+        int minTtlSec = DnsPacketParser.extractMinAnswerTtlSeconds(rawResponse);
+        long freshTtlMs;
+        if (minTtlSec >= 0) {
+            freshTtlMs = Math.max(MIN_FRESH_TTL_MS, Math.min(MAX_FRESH_TTL_MS, minTtlSec * 1000L));
+        } else {
+            freshTtlMs = DEFAULT_FRESH_TTL_MS;
+        }
+        cache.put(key, new CacheEntry(rawResponse, freshTtlMs));
     }
 
     /**
@@ -705,9 +721,13 @@ public class DnsForwarder {
      * Ensures Reddit, Telegram, WhatsApp, Instagram, YouTube, and browsers open with 0.00ms DNS resolution.
      */
     private void prewarmHotDomains() {
+        if (!isPrewarming.compareAndSet(false, true)) {
+            return;
+        }
         sAsyncExecutor.execute(new Runnable() {
             @Override
             public void run() {
+                try {
                 try {
                     // Small delay to allow initial VPN handshake and user app launch without UDP contention
                     Thread.sleep(1500);
@@ -790,6 +810,9 @@ public class DnsForwarder {
                     returnProtectedSocket(prewarmSocket);
                 }
                 Log.i(TAG, "Autonomous pre-warming complete. Active RAM records: " + cache.size());
+                } finally {
+                    isPrewarming.set(false);
+                }
             }
         });
     }

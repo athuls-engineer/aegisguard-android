@@ -957,7 +957,7 @@ public class AegisVpnService extends VpnService implements Runnable {
                 NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
                     "AegisGuard Shield Active",
-                    NotificationManager.IMPORTANCE_HIGH
+                    NotificationManager.IMPORTANCE_LOW
                 );
                 channel.setDescription("Real-time live defense telemetry & hardware sinkhole status");
                 channel.setSound(null, null); // Completely silent, never chirps or annoys
@@ -1016,8 +1016,8 @@ public class AegisVpnService extends VpnService implements Runnable {
             title = "⏸️ AegisGuard Snoozed (" + remainingMin + "m left)";
             summary = "Defense temporarily paused • Tap 'Resume' to re-arm";
         } else {
-            title = "AegisGuard Active • 100% Protected";
-            summary = "🛡️ " + formatCount(blocked) + " Blocked  •  ⚡ < 0.01ms  •  💾 " + savedStr;
+            title = "AegisGuard Active";
+            summary = "🛡️ " + formatCount(blocked) + " Blocked  •  Est. Saved: " + savedStr;
         }
 
         Intent notifyIntent = new Intent(this, MainActivity.class);
@@ -1040,12 +1040,11 @@ public class AegisVpnService extends VpnService implements Runnable {
 
         Notification.BigTextStyle bigTextStyle = new Notification.BigTextStyle()
             .setBigContentTitle(title)
-            .setSummaryText(paused ? "Snooze Mode Active" : "Hardware Line-Rate Sinkhole")
+            .setSummaryText(paused ? "Snooze Mode Active" : "Local DNS Sinkhole")
             .bigText(
                 (paused ? "⏸️ Protection Snoozed: All DNS queries passing directly\n" : "") +
                 "🛡️ Ads & Threats Intercepted: " + formatCount(blocked) + "\n" +
-                "⚡ Engine Latency: < 0.01 ms (In-Memory RAM Cache)\n" +
-                "💾 Data Saved: " + savedStr + "\n" +
+                "💾 Est. Data Saved: " + savedStr + "\n" +
                 "🌐 Total Queries Processed: " + formatCount(queries)
             );
 
@@ -1055,12 +1054,11 @@ public class AegisVpnService extends VpnService implements Runnable {
                .setSmallIcon(R.drawable.ic_stat_shield)
                .setContentIntent(pendingIntent)
                .setOngoing(true)
-               .setPriority(Notification.PRIORITY_MAX)
+               .setPriority(Notification.PRIORITY_LOW)
                .setCategory(Notification.CATEGORY_SERVICE)
                .setVisibility(Notification.VISIBILITY_PUBLIC)
                .setWhen(System.currentTimeMillis())
                .setShowWhen(false)
-               .setSortKey("!000000_aegisguard")
                .setOnlyAlertOnce(true);
 
         if (paused) {
