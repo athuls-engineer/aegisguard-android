@@ -109,6 +109,7 @@
             <!-- 196dp x 196dp Big Round Button with Concentric Rings -->
             <FrameLayout
                 android:id="@+id/btnBigRoundTesla"
+                android:contentDescription="Toggle AegisGuard protection shield"
                 android:layout_width="196dp"
                 android:layout_height="196dp"
                 android:background="@drawable/bg_tesla_big_round_active"
@@ -176,6 +177,7 @@
             <!-- 1. Flush DNS Cache -->
             <LinearLayout
                 android:id="@+id/btnQuickFlush"
+                android:contentDescription="Flush DNS cache"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -209,6 +211,7 @@
             <!-- 2. Reset Stats -->
             <LinearLayout
                 android:id="@+id/btnQuickReset"
+                android:contentDescription="Reset blocked statistics"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -242,6 +245,7 @@
             <!-- 3. Active Defense Modules -->
             <LinearLayout
                 android:id="@+id/btnQuickModules"
+                android:contentDescription="Open defense modules"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -275,6 +279,7 @@
             <!-- 4. Controls / Settings -->
             <LinearLayout
                 android:id="@+id/btnQuickSettings"
+                android:contentDescription="Open settings"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
@@ -579,6 +584,7 @@
 
             <LinearLayout
                 android:id="@+id/rowDnsStrategy"
+                android:contentDescription="Configure DNS strategy"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -625,6 +631,7 @@
 
             <LinearLayout
                 android:id="@+id/rowDefenseModules"
+                android:contentDescription="Configure defense modules"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"

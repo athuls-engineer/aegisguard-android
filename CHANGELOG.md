@@ -2,6 +2,20 @@
 
 All notable changes to the **AegisGuard** Android project are documented in this file.
 
+## [3.1.18] - 2026-12-27
+### Highlights: DoH Fallback Visibility, Full Accessibility Labels, 38 Unit Tests & Upgraded CI
+- **Transparent DoH Fallback Status (`DnsForwarder.java`, `MainActivity.java`)**:
+  - Tracks `lastDohFellBackToUdp` when an encrypted DoH endpoint is unreachable and falls back to hardened UDP 53 racing; displays `(UDP Fallback)` next to the DoH provider status in `MainActivity`.
+- **Accessibility Hardening (`activity_main.xml`, `activity_settings.xml`)**:
+  - Added descriptive `android:contentDescription` labels across 15 interactive buttons, rows, and cards.
+- **Expanded Automated Testing & Full CI (`.github/workflows/ci.yml`, `AegisAuditUnitTest.java`)**:
+  - Expanded `AegisAuditUnitTest` from 26 to **38 passing tests**, adding `DynamicFeedParser` syntax/URL-path rejection, zero-breakage domain guards, section categorization, `@@||` exception precedence, and `createNodataDnsPayload()` checks.
+  - Upgraded `.github/workflows/ci.yml` to install JDK 17 + Android SDK Platform 34, run `verify_ids.py`, compile core classes, and execute both `AegisAuditUnitTest` and `AegisGuardStressTest` on every push and PR.
+- **Verification**:
+  - `tools/verify_ids.py`: Main (22/21) & Settings (30/30) — **0 missing**.
+  - `AegisAuditUnitTest`: **38 / 38 passed (0 failed)**.
+  - `AegisGuardStressTest`: **100,000 / 100,000 (100.00%)** in **596 ms** (`167,785/sec`; `0.0090 ms/domain`).
+
 ## [3.1.17] - 2026-12-27
 ### Highlights: RFC 8484 Encrypted DNS-over-HTTPS (DoH) With Seamless UDP Fallback
 - **Added Wire-Format DNS-over-HTTPS (`DnsForwarder.java`)**:

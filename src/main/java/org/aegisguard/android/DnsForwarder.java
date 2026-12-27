@@ -81,6 +81,8 @@ public class DnsForwarder {
     private static final ExecutorService sAsyncExecutor = Executors.newFixedThreadPool(6);
     private final Set<String> inFlightRefreshes = ConcurrentHashMap.newKeySet();
 
+    public static volatile boolean lastDohFellBackToUdp = false;
+
     public static void clearCacheGlobal() {
         if (sInstance != null) {
             sInstance.clearCache();
@@ -166,6 +168,7 @@ public class DnsForwarder {
     public void setUpstreamProvider(String provider) {
         if (provider != null) {
             this.selectedProvider = provider;
+            lastDohFellBackToUdp = false;
             drainSocketPool();
             refreshNetworkDns();
             prewarmHotDomains();
@@ -559,9 +562,11 @@ public class DnsForwarder {
         if (isDohProvider(provider)) {
             byte[] dohResp = forwardDoh(getDohEndpoint(provider), queryPayload, expectedTxId, qType, qName);
             if (dohResp != null) {
+                lastDohFellBackToUdp = false;
                 return dohResp;
             }
             // Seamless zero-breakage fallback to hardened UDP racing if DoH is blocked/unreachable
+            lastDohFellBackToUdp = true;
         }
         DatagramSocket socket = borrowProtectedSocket();
         if (socket == null) return null;

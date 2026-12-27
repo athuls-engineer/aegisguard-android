@@ -667,14 +667,15 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
 
         if (tvUpstreamStatus != null) {
             String provider = settingsPrefs.getString(SettingsActivity.KEY_DNS_PROVIDER, "racing");
+            String fallbackSuffix = DnsForwarder.lastDohFellBackToUdp ? " (UDP Fallback)" : "";
             if ("doh_cloudflare".equals(provider)) {
-                tvUpstreamStatus.setText("Cloudflare Encrypted DoH (HTTPS)");
+                tvUpstreamStatus.setText("Cloudflare Encrypted DoH (HTTPS)" + fallbackSuffix);
             } else if ("doh_google".equals(provider)) {
-                tvUpstreamStatus.setText("Google Encrypted DoH (HTTPS)");
+                tvUpstreamStatus.setText("Google Encrypted DoH (HTTPS)" + fallbackSuffix);
             } else if ("doh_quad9".equals(provider)) {
-                tvUpstreamStatus.setText("Quad9 Encrypted DoH (HTTPS)");
+                tvUpstreamStatus.setText("Quad9 Encrypted DoH (HTTPS)" + fallbackSuffix);
             } else if ("doh_adguard".equals(provider)) {
-                tvUpstreamStatus.setText("AdGuard Encrypted DoH (HTTPS)");
+                tvUpstreamStatus.setText("AdGuard Encrypted DoH (HTTPS)" + fallbackSuffix);
             } else if ("cloudflare".equals(provider)) {
                 tvUpstreamStatus.setText("Cloudflare Anycast (1.1.1.1)");
             } else if ("google".equals(provider)) {

@@ -134,6 +134,46 @@ public class AegisAuditUnitTest {
         }
         check("DynamicFeedParser rejects non-HTTPS URL", rejectedHttp);
 
+        // 10. DynamicFeedParser domain extraction & zero-breakage guards
+        check("extractDomain parses Adblock syntax", "ads.evil-example.org".equals(DynamicFeedParser.extractDomain("||ads.evil-example.org^")));
+        check("extractDomain parses hosts syntax", "tracker.evil-example.org".equals(DynamicFeedParser.extractDomain("0.0.0.0 tracker.evil-example.org")));
+        check("extractDomain rejects URL path rules", DynamicFeedParser.extractDomain("||example.com/ads/banner.js") == null);
+        check("isSafeDynamicDomain rejects youtube.com", !DynamicFeedParser.isSafeDynamicDomain("youtube.com"));
+        check("isSafeDynamicDomain rejects gov.in", !DynamicFeedParser.isSafeDynamicDomain("tax.gov.in"));
+        check("isSafeDynamicDomain rejects edu", !DynamicFeedParser.isSafeDynamicDomain("mit.edu"));
+        check("isSafeDynamicDomain rejects www. subdomain", !DynamicFeedParser.isSafeDynamicDomain("www.randomsite.org"));
+        check("isSafeDynamicDomain accepts unknown ad host", DynamicFeedParser.isSafeDynamicDomain("bannerx.unknown-adnet.example"));
+
+        // 11. DynamicFeedParser section categorization & @@|| exception precedence
+        try {
+            String sampleFeed =
+                "! Source name: Privacy Trackers\n" +
+                "||telemetry-foo.unknown-net.example^\n" +
+                "! Source name: Fingerprinting\n" +
+                "||fp-check.unknown-net.example^\n" +
+                "! Source name: Ads\n" +
+                "||adbox.unknown-net.example^\n" +
+                "@@||adbox.unknown-net.example^\n";
+            DynamicFeedParser.ParsedThreatBundle bundle = new DynamicFeedParser.ParsedThreatBundle();
+            DynamicFeedParser.parseFeedStream(
+                new java.io.ByteArrayInputStream(sampleFeed.getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                DynamicFeedParser.FeedMode.ADGUARD_MULTI, bundle);
+            bundle.finalizeCategories();
+            check("Feed parses tracker category", bundle.trackers.contains("telemetry-foo.unknown-net.example"));
+            check("Feed parses fingerprint category", bundle.fingerprints.contains("fp-check.unknown-net.example"));
+            check("Feed exception overrides block", !bundle.ads.contains("adbox.unknown-net.example") && bundle.exceptions.contains("adbox.unknown-net.example"));
+        } catch (Exception e) {
+            check("Feed stream parse threw unexpected exception", false);
+        }
+
+        // 12. Sinkhole & NODATA synthesis
+        DnsPacketParser.DnsQueryInfo qInfo = new DnsPacketParser.DnsQueryInfo(
+            4, 20, new byte[]{10,99,0,1}, new byte[]{10,99,0,2}, 12345, 53, 0x2222,
+            "example.com", DnsPacketParser.TYPE_AAAA, 28, emptyResp.length, emptyResp.length - 12);
+        byte[] ipPkt = DnsPacketParser.buildTunResponsePacket(qInfo, emptyResp);
+        byte[] nodata = DnsPacketParser.createNodataDnsPayload(ipPkt, ipPkt.length, qInfo);
+        check("createNodataDnsPayload ANCOUNT == 0", nodata != null && nodata[6] == 0 && nodata[7] == 0);
+
         System.out.println("====================================");
         System.out.printf("Results: %d passed, %d failed%n", passed, failed);
         if (failed > 0) System.exit(1);
