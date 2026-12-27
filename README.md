@@ -4,7 +4,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-teal.svg)](https://developer.android.com)
-[![Release](https://img.shields.io/badge/Release-v3.1.4-emerald.svg)](https://github.com/athuls-engineer/aegisguard-android/releases)
+[![Release](https://img.shields.io/badge/Release-v3.1.12-emerald.svg)](https://github.com/athuls-engineer/aegisguard-android/releases)
 
 ---
 
