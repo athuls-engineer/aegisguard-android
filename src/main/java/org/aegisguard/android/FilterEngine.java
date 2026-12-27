@@ -789,6 +789,73 @@ public class FilterEngine {
         return false;
     }
 
+        // Deduplicated O(labels) essential service sets (replaces 300+ linear string comparisons)
+
+    private static final Set<String> ESSENTIAL_EXACT_ONLY = new HashSet<>(Arrays.asList(
+        "appleid.apple.com", "appleiphonecell.com", "captive.apple.com", "captive.vivo.com", "challenges.cloudflare.com", "clients3.google.com",
+        "connect.rom.miui.com", "connectivity.samsung.com", "connectivitycheck.android.com", "connectivitycheck.gstatic.com", "detectportal.firefox.com", "ipv6.msftconnecttest.com",
+        "login.microsoftonline.com", "msftncsi.com", "network-test.debian.org", "nmcheck.gnome.org", "www.msftconnecttest.com"
+    ));
+
+    private static final Set<String> ESSENTIAL_SUFFIX_ONLY = new HashSet<>(Arrays.asList(
+        "akamai.net", "akamaihd.net", "akamaized.net", "audio-ak-spotify-com.akamaized.net", "cdninstagram.com", "cloudfront.net",
+        "edgekey.net", "edgesuite.net", "edu", "fastly.net", "fastlylb.net", "fbcdn.net",
+        "githubusercontent.com", "gov", "gov.in", "icloud.com", "live-video.net", "media-amazon.com",
+        "nflximg.net", "nflxvideo.net", "nic.in", "office.com", "redd.it", "redditmedia.com",
+        "scdn.co", "ttvnw.net", "twimg.com", "twitchcdn.net"
+    ));
+
+    private static final Set<String> ESSENTIAL_EXACT_OR_SUFFIX = new HashSet<>(Arrays.asList(
+        "1e100.net", "accounts.google.com", "ad.nl", "adaway.org", "adobe.com", "adobe.io",
+        "agoda.com", "airbnb.com", "aiv-cdn.net", "aiv-delivery.net", "ajay.app", "ajio.com",
+        "alicdn.com", "aliexpress.com", "amazon.com", "amazon.in", "android.com", "anthropic.com",
+        "apple.com", "archive.org", "auth0.com", "aws.amazon.com", "azure.com", "azure.net",
+        "azureedge.net", "b-cdn.net", "baidu.com", "bankofamerica.com", "bbc.co.uk", "bbc.com",
+        "bhimupi.org.in", "bigbasket.com", "bing.com", "bit.ly", "blinkit.com", "bloomberg.com",
+        "bluedart.com", "booking.com", "bookmyshow.com", "bootstrapcdn.com", "brave.com", "brave.software",
+        "buff.ly", "bunnycdn.com", "cashfree.com", "cdn77.org", "cdnjs.cloudflare.com", "cdnjs.com",
+        "chase.com", "chatgpt.com", "chrome.com", "chromium.org", "claude.ai", "cleartrip.com",
+        "cloudflare.com", "cloudflare.net", "cnn.com", "coursera.org", "creativecloud.com", "cricbuzz.com",
+        "crunchyroll.com", "cutt.ly", "dailymotion.com", "deezer.com", "delhivery.com", "dhl.com",
+        "digicert.com", "discord.com", "discord.gg", "discord.media", "discordapp.com", "discordapp.net",
+        "discordcdn.com", "disneyplus.com", "dmcdn.net", "docker.com", "duckduckgo.com", "ebay.com",
+        "ebayimg.com", "ecosia.org", "edgecastcdn.net", "edx.org", "espncricinfo.com", "etsy.com",
+        "expedia.com", "facebook.com", "facebook.net", "fb.com", "fb.me", "fbsbx.com",
+        "fedex.com", "figma.com", "firebase.google.com", "firebaseio.com", "firebog.net", "firefox.com",
+        "flipkart.com", "flixcart.com", "floating-ui.com", "fly.io", "fontawesome.com", "fonts.net",
+        "forbes.com", "ggpht.com", "giphy.com", "github.com", "github.io", "gitlab.com",
+        "goibibo.com", "google.com", "googleapis.com", "googleusercontent.com", "googlevideo.com", "gravatar.com",
+        "gstatic.com", "gvt1.com", "gvt2.com", "hbomax.com", "hcaptcha.com", "hdfcbank.com",
+        "hindustantimes.com", "hotstar-cdn.net", "hotstar.com", "hotstarcdn.com", "hulu.com", "icicibank.com",
+        "imdb.com", "imgur.com", "indianexpress.com", "indiapost.gov.in", "indiatimes.com", "instagram.com",
+        "irctc.co.in", "is.gd", "jd.com", "jiocinema.com", "jiomart.com", "jquery.com",
+        "jsdelivr.com", "jsdelivr.net", "khanacademy.org", "lazada.com", "letsencrypt.org", "licdn.com",
+        "linear.app", "linkedin.com", "linktr.ee", "livemint.com", "lyft.com", "makemytrip.com",
+        "mastercard.com", "max.com", "medium.com", "meesho.com", "messenger.com", "meta.com",
+        "microsoft.com", "moneycontrol.com", "morphe.software", "mozilla.net", "mozilla.org", "msecnd.net",
+        "myntassets.com", "myntra.com", "ndtv.com", "netflix.com", "notion.so", "npci.org.in",
+        "npmjs.com", "nykaa.com", "nytimes.com", "ola.cabs", "onetrust.com", "openai.com",
+        "opera.com", "ow.ly", "paypal.com", "paytm.com", "payu.in", "phonepe.com",
+        "pinimg.com", "pinterest.com", "primevideo.com", "pv-cdn.net", "pypi.org", "quora.com",
+        "qwant.com", "rapido.bike", "razorpay.com", "rebrand.ly", "recaptcha.net", "redbus.in",
+        "reddit.com", "redditstatic.com", "render.com", "returnyoutubedislikeapi.com", "reuters.com", "revanced.app",
+        "rottentomatoes.com", "s.w.org", "s.youtube.com", "s2.youtube.com", "sbi.co.in", "sc-cdn.net",
+        "searx.me", "shein.com", "shopee.com", "shorturl.at", "signal.org", "slack.com",
+        "snapchat.com", "sndcdn.com", "soundcloud.com", "spotify.com", "ssl-images-amazon.com", "stackoverflow.com",
+        "starott.com", "startpage.com", "statically.io", "staticflickr.com", "stripe.com", "substack.com",
+        "supabase.co", "supabase.com", "swiggy.com", "t.co", "t.me", "taobao.com",
+        "target.com", "tatacliq.com", "telegram-cdn.org", "telegram.me", "telegram.org", "telesco.pe",
+        "temu.com", "tenor.com", "theguardian.com", "thehindu.com", "threads.net", "tidal.com",
+        "tinyurl.com", "tmall.com", "tokopedia.com", "tracker.gg", "tripadvisor.com", "tumblr.com",
+        "twitch.tv", "twitter.com", "typekit.net", "uber.com", "udemy.com", "unpkg.com",
+        "ups.com", "video-stats.googlevideo.com", "video-stats.l.google.com", "video-stats.video.google.com", "vimeo.com", "vimeocdn.com",
+        "visa.com", "vivaldi.com", "w.org", "wa.me", "walmart.com", "walmartimages.com",
+        "wellsfargo.com", "whatsapp.com", "whatsapp.net", "whispersystems.org", "wikidata.org", "wikimedia.org",
+        "wikipedia.org", "windows.net", "wolframalpha.com", "wordpress.com", "wordpress.org", "wp.com",
+        "x.com", "yahoo.com", "yandex.com", "yatra.com", "youtu.be", "youtube-nocookie.com",
+        "youtube.com", "ytimg.com", "zepto.now", "zomato.com", "zoom.us"
+    ));
+
     /**
      * Bulletproof Whitelist Protection:
      * Guarantees that essential communication, authentic media streaming CDNs,
@@ -840,350 +907,19 @@ public class FilterEngine {
             return false;
         }
 
-        return domain.equals("telegram.org") || domain.endsWith(".telegram.org") ||
-            domain.equals("telegram.me") || domain.endsWith(".telegram.me") ||
-            domain.equals("t.me") || domain.endsWith(".t.me") ||
-            domain.equals("telesco.pe") || domain.endsWith(".telesco.pe") ||
-            domain.equals("telegram-cdn.org") || domain.endsWith(".telegram-cdn.org") ||
-            domain.equals("whatsapp.com") || domain.endsWith(".whatsapp.com") ||
-            domain.equals("whatsapp.net") || domain.endsWith(".whatsapp.net") ||
-            domain.equals("wa.me") || domain.endsWith(".wa.me") ||
-            domain.equals("signal.org") || domain.endsWith(".signal.org") ||
-            domain.equals("whispersystems.org") || domain.endsWith(".whispersystems.org") ||
-            domain.equals("messenger.com") || domain.endsWith(".messenger.com") ||
-            domain.equals("snapchat.com") || domain.endsWith(".snapchat.com") ||
-            domain.equals("sc-cdn.net") || domain.endsWith(".sc-cdn.net") ||
-            // Google & YouTube Core Infrastructure, Watch History (s.youtube.com), & Streaming Delivery (with ABR video-stats QoS)
-            domain.equals("s.youtube.com") || domain.endsWith(".s.youtube.com") ||
-            domain.equals("s2.youtube.com") || domain.endsWith(".s2.youtube.com") ||
-            domain.equals("video-stats.l.google.com") || domain.endsWith(".video-stats.l.google.com") ||
-            domain.equals("video-stats.video.google.com") || domain.endsWith(".video-stats.video.google.com") ||
-            domain.equals("video-stats.googlevideo.com") || domain.endsWith(".video-stats.googlevideo.com") ||
-            domain.equals("ajay.app") || domain.endsWith(".ajay.app") ||
-            domain.equals("revanced.app") || domain.endsWith(".revanced.app") ||
-            domain.equals("morphe.software") || domain.endsWith(".morphe.software") ||
-            domain.equals("returnyoutubedislikeapi.com") || domain.endsWith(".returnyoutubedislikeapi.com") ||
-            domain.equals("google.com") || domain.endsWith(".google.com") ||
-            domain.equals("youtube.com") || domain.endsWith(".youtube.com") ||
-            domain.equals("googlevideo.com") || domain.endsWith(".googlevideo.com") ||
-            domain.equals("ytimg.com") || domain.endsWith(".ytimg.com") ||
-            domain.equals("ggpht.com") || domain.endsWith(".ggpht.com") ||
-            domain.equals("googleapis.com") || domain.endsWith(".googleapis.com") ||
-            domain.equals("gstatic.com") || domain.endsWith(".gstatic.com") ||
-            domain.equals("googleusercontent.com") || domain.endsWith(".googleusercontent.com") ||
-            domain.equals("gvt1.com") || domain.endsWith(".gvt1.com") ||
-            domain.equals("gvt2.com") || domain.endsWith(".gvt2.com") ||
-            domain.equals("youtu.be") || domain.endsWith(".youtu.be") ||
-            domain.equals("youtube-nocookie.com") || domain.endsWith(".youtube-nocookie.com") ||
-            domain.equals("1e100.net") || domain.endsWith(".1e100.net") ||
-            domain.equals("android.com") || domain.endsWith(".android.com") ||
-            domain.equals("twitch.tv") || domain.endsWith(".twitch.tv") ||
-            domain.endsWith(".ttvnw.net") || domain.endsWith(".live-video.net") || domain.endsWith(".twitchcdn.net") ||
-            domain.equals("spotify.com") || domain.endsWith(".spotify.com") ||
-            domain.endsWith(".scdn.co") || domain.endsWith(".audio-ak-spotify-com.akamaized.net") ||
-            domain.equals("instagram.com") || domain.endsWith(".instagram.com") || domain.endsWith(".cdninstagram.com") ||
-            domain.equals("threads.net") || domain.endsWith(".threads.net") ||
-            domain.equals("facebook.com") || domain.endsWith(".facebook.com") || domain.endsWith(".fbcdn.net") ||
-            domain.equals("fbsbx.com") || domain.endsWith(".fbsbx.com") ||
-            domain.equals("meta.com") || domain.endsWith(".meta.com") ||
-            domain.equals("facebook.net") || domain.endsWith(".facebook.net") ||
-            domain.equals("fb.com") || domain.endsWith(".fb.com") ||
-            domain.equals("fb.me") || domain.endsWith(".fb.me") ||
-            domain.equals("twitter.com") || domain.endsWith(".twitter.com") || domain.equals("x.com") || domain.endsWith(".x.com") || domain.endsWith(".twimg.com") ||
-            domain.equals("reddit.com") || domain.endsWith(".reddit.com") || domain.endsWith(".redditmedia.com") || domain.endsWith(".redd.it") ||
-            domain.equals("redditstatic.com") || domain.endsWith(".redditstatic.com") ||
-            domain.equals("discord.com") || domain.endsWith(".discord.com") || domain.equals("discord.gg") || domain.endsWith(".discord.gg") ||
-            domain.equals("discordapp.com") || domain.endsWith(".discordapp.com") || domain.equals("discordapp.net") || domain.endsWith(".discordapp.net") ||
-            domain.equals("discord.media") || domain.endsWith(".discord.media") || domain.equals("discordcdn.com") || domain.endsWith(".discordcdn.com") ||
-            domain.equals("netflix.com") || domain.endsWith(".netflix.com") || domain.endsWith(".nflxvideo.net") || domain.endsWith(".nflximg.net") ||
-            // Disney+ Hotstar, JioHotstar, JioCinema & Streaming Media Infrastructure (Eliminates NET_101 & DRM errors)
-            domain.equals("hotstar.com") || domain.endsWith(".hotstar.com") ||
-            domain.equals("hotstarcdn.com") || domain.endsWith(".hotstarcdn.com") ||
-            domain.equals("hotstar-cdn.net") || domain.endsWith(".hotstar-cdn.net") ||
-            domain.equals("starott.com") || domain.endsWith(".starott.com") ||
-            domain.equals("jiocinema.com") || domain.endsWith(".jiocinema.com") ||
-            domain.equals("onetrust.com") || domain.endsWith(".onetrust.com") ||
-            domain.equals("disneyplus.com") || domain.endsWith(".disneyplus.com") ||
-            domain.equals("primevideo.com") || domain.endsWith(".primevideo.com") ||
-            domain.equals("aiv-cdn.net") || domain.endsWith(".aiv-cdn.net") ||
-            domain.equals("aiv-delivery.net") || domain.endsWith(".aiv-delivery.net") ||
-            domain.equals("pv-cdn.net") || domain.endsWith(".pv-cdn.net") ||
-            domain.equals("amazon.com") || domain.endsWith(".amazon.com") || domain.endsWith(".media-amazon.com") ||
-            domain.equals("amazon.in") || domain.endsWith(".amazon.in") ||
-            domain.equals("apple.com") || domain.endsWith(".apple.com") || domain.endsWith(".icloud.com") ||
-            domain.equals("microsoft.com") || domain.endsWith(".microsoft.com") || domain.endsWith(".office.com") ||
-            domain.equals("wikipedia.org") || domain.endsWith(".wikipedia.org") ||
-            // Developer, Filter Feeds & Knowledge Platforms
-            domain.equals("github.com") || domain.endsWith(".github.com") ||
-            domain.equals("github.io") || domain.endsWith(".github.io") || domain.endsWith(".githubusercontent.com") ||
-            domain.equals("gitlab.com") || domain.endsWith(".gitlab.com") ||
-            domain.equals("adaway.org") || domain.endsWith(".adaway.org") ||
-            domain.equals("firebog.net") || domain.endsWith(".firebog.net") ||
-            domain.equals("stackoverflow.com") || domain.endsWith(".stackoverflow.com") ||
-            // AI Services
-            domain.equals("openai.com") || domain.endsWith(".openai.com") ||
-            domain.equals("chatgpt.com") || domain.endsWith(".chatgpt.com") ||
-            domain.equals("claude.ai") || domain.endsWith(".claude.ai") ||
-            domain.equals("anthropic.com") || domain.endsWith(".anthropic.com") ||
-            // E-Commerce & Daily Delivery Platforms
-            domain.equals("flipkart.com") || domain.endsWith(".flipkart.com") ||
-            domain.equals("flixcart.com") || domain.endsWith(".flixcart.com") ||
-            domain.equals("myntra.com") || domain.endsWith(".myntra.com") ||
-            domain.equals("myntassets.com") || domain.endsWith(".myntassets.com") ||
-            domain.equals("ajio.com") || domain.endsWith(".ajio.com") ||
-            domain.equals("meesho.com") || domain.endsWith(".meesho.com") ||
-            domain.equals("tatacliq.com") || domain.endsWith(".tatacliq.com") ||
-            domain.equals("nykaa.com") || domain.endsWith(".nykaa.com") ||
-            domain.equals("jiomart.com") || domain.endsWith(".jiomart.com") ||
-            domain.equals("swiggy.com") || domain.endsWith(".swiggy.com") ||
-            domain.equals("zomato.com") || domain.endsWith(".zomato.com") ||
-            domain.equals("zepto.now") || domain.endsWith(".zepto.now") ||
-            domain.equals("blinkit.com") || domain.endsWith(".blinkit.com") ||
-            domain.equals("bigbasket.com") || domain.endsWith(".bigbasket.com") ||
-            domain.equals("ebay.com") || domain.endsWith(".ebay.com") ||
-            domain.equals("ebayimg.com") || domain.endsWith(".ebayimg.com") ||
-            domain.equals("aliexpress.com") || domain.endsWith(".aliexpress.com") ||
-            domain.equals("alicdn.com") || domain.endsWith(".alicdn.com") ||
-            domain.equals("walmart.com") || domain.endsWith(".walmart.com") ||
-            domain.equals("walmartimages.com") || domain.endsWith(".walmartimages.com") ||
-            domain.equals("target.com") || domain.endsWith(".target.com") ||
-            domain.equals("etsy.com") || domain.endsWith(".etsy.com") ||
-            domain.equals("ssl-images-amazon.com") || domain.endsWith(".ssl-images-amazon.com") ||
-            // Parcel Logistics & Courier Tracking
-            domain.equals("dhl.com") || domain.endsWith(".dhl.com") ||
-            domain.equals("fedex.com") || domain.endsWith(".fedex.com") ||
-            domain.equals("ups.com") || domain.endsWith(".ups.com") ||
-            domain.equals("delhivery.com") || domain.endsWith(".delhivery.com") ||
-            domain.equals("bluedart.com") || domain.endsWith(".bluedart.com") ||
-            domain.equals("indiapost.gov.in") || domain.endsWith(".indiapost.gov.in") ||
-            domain.equals("tracker.gg") || domain.endsWith(".tracker.gg") ||
-            // Banking, UPI & Payment Infrastructure
-            domain.equals("paypal.com") || domain.endsWith(".paypal.com") ||
-            domain.equals("stripe.com") || domain.endsWith(".stripe.com") ||
-            domain.equals("razorpay.com") || domain.endsWith(".razorpay.com") ||
-            domain.equals("paytm.com") || domain.endsWith(".paytm.com") ||
-            domain.equals("phonepe.com") || domain.endsWith(".phonepe.com") ||
-            domain.equals("npci.org.in") || domain.endsWith(".npci.org.in") ||
-            domain.equals("payu.in") || domain.endsWith(".payu.in") ||
-            domain.equals("cashfree.com") || domain.endsWith(".cashfree.com") ||
-            domain.equals("bhimupi.org.in") || domain.endsWith(".bhimupi.org.in") ||
-            domain.equals("visa.com") || domain.endsWith(".visa.com") ||
-            domain.equals("mastercard.com") || domain.endsWith(".mastercard.com") ||
-            // Public Sector, Education & CDNs
-            domain.endsWith(".gov.in") || domain.endsWith(".nic.in") ||
-            domain.endsWith(".gov") || domain.endsWith(".edu") ||
-            domain.equals("cloudflare.com") || domain.endsWith(".cloudflare.com") ||
-            domain.equals("cloudflare.net") || domain.endsWith(".cloudflare.net") ||
-            domain.endsWith(".cloudfront.net") || domain.endsWith(".fastly.net") || domain.endsWith(".fastlylb.net") ||
-            domain.endsWith(".akamaized.net") || domain.endsWith(".akamaihd.net") || domain.endsWith(".akamai.net") ||
-            domain.endsWith(".edgekey.net") || domain.endsWith(".edgesuite.net") ||
-            domain.equals("cdn77.org") || domain.endsWith(".cdn77.org") ||
-            domain.equals("edgecastcdn.net") || domain.endsWith(".edgecastcdn.net") ||
-            domain.equals("azureedge.net") || domain.endsWith(".azureedge.net") ||
-            domain.equals("azure.com") || domain.endsWith(".azure.com") ||
-            domain.equals("azure.net") || domain.endsWith(".azure.net") ||
-            domain.equals("windows.net") || domain.endsWith(".windows.net") ||
-            domain.equals("msecnd.net") || domain.endsWith(".msecnd.net") ||
-            domain.equals("aws.amazon.com") || domain.endsWith(".aws.amazon.com") ||
-            domain.equals("irctc.co.in") || domain.endsWith(".irctc.co.in") ||
-            domain.equals("cricbuzz.com") || domain.endsWith(".cricbuzz.com") ||
-            domain.equals("espncricinfo.com") || domain.endsWith(".espncricinfo.com") ||
-            domain.equals("bookmyshow.com") || domain.endsWith(".bookmyshow.com") ||
-            domain.equals("makemytrip.com") || domain.endsWith(".makemytrip.com") ||
-            domain.equals("goibibo.com") || domain.endsWith(".goibibo.com") ||
-            domain.equals("yatra.com") || domain.endsWith(".yatra.com") ||
-            domain.equals("cleartrip.com") || domain.endsWith(".cleartrip.com") ||
-            domain.equals("redbus.in") || domain.endsWith(".redbus.in") ||
-            domain.equals("booking.com") || domain.endsWith(".booking.com") ||
-            domain.equals("airbnb.com") || domain.endsWith(".airbnb.com") ||
-            domain.equals("tripadvisor.com") || domain.endsWith(".tripadvisor.com") ||
-            domain.equals("expedia.com") || domain.endsWith(".expedia.com") ||
-            domain.equals("agoda.com") || domain.endsWith(".agoda.com") ||
-            domain.equals("uber.com") || domain.endsWith(".uber.com") ||
-            domain.equals("ola.cabs") || domain.endsWith(".ola.cabs") ||
-            domain.equals("lyft.com") || domain.endsWith(".lyft.com") ||
-            domain.equals("digicert.com") || domain.endsWith(".digicert.com") ||
-            domain.equals("letsencrypt.org") || domain.endsWith(".letsencrypt.org") ||
-            // Global Web Libraries, CDNs & Web Assets (Guarantee all web CSS, JS & Fonts load)
-            domain.equals("cdnjs.cloudflare.com") || domain.endsWith(".cdnjs.cloudflare.com") ||
-            domain.equals("cdnjs.com") || domain.endsWith(".cdnjs.com") ||
-            domain.equals("jsdelivr.net") || domain.endsWith(".jsdelivr.net") ||
-            domain.equals("jsdelivr.com") || domain.endsWith(".jsdelivr.com") ||
-            domain.equals("unpkg.com") || domain.endsWith(".unpkg.com") ||
-            domain.equals("statically.io") || domain.endsWith(".statically.io") ||
-            domain.equals("bootstrapcdn.com") || domain.endsWith(".bootstrapcdn.com") ||
-            domain.equals("fontawesome.com") || domain.endsWith(".fontawesome.com") ||
-            domain.equals("typekit.net") || domain.endsWith(".typekit.net") ||
-            domain.equals("fonts.net") || domain.endsWith(".fonts.net") ||
-            domain.equals("adobe.com") || domain.endsWith(".adobe.com") ||
-            domain.equals("adobe.io") || domain.endsWith(".adobe.io") ||
-            domain.equals("creativecloud.com") || domain.endsWith(".creativecloud.com") ||
-            domain.equals("gravatar.com") || domain.endsWith(".gravatar.com") ||
-            domain.equals("wp.com") || domain.endsWith(".wp.com") ||
-            domain.equals("wordpress.org") || domain.endsWith(".wordpress.org") ||
-            domain.equals("wordpress.com") || domain.endsWith(".wordpress.com") ||
-            domain.equals("w.org") || domain.endsWith(".w.org") ||
-            domain.equals("s.w.org") || domain.endsWith(".s.w.org") ||
-            domain.equals("jquery.com") || domain.endsWith(".jquery.com") ||
-            domain.equals("staticflickr.com") || domain.endsWith(".staticflickr.com") ||
-            domain.equals("imgur.com") || domain.endsWith(".imgur.com") ||
-            domain.equals("tenor.com") || domain.endsWith(".tenor.com") ||
-            domain.equals("giphy.com") || domain.endsWith(".giphy.com") ||
-            // Web Browsers & Safe Updates
-            domain.equals("mozilla.org") || domain.endsWith(".mozilla.org") ||
-            domain.equals("mozilla.net") || domain.endsWith(".mozilla.net") ||
-            domain.equals("firefox.com") || domain.endsWith(".firefox.com") ||
-            domain.equals("chrome.com") || domain.endsWith(".chrome.com") ||
-            domain.equals("chromium.org") || domain.endsWith(".chromium.org") ||
-            domain.equals("opera.com") || domain.endsWith(".opera.com") ||
-            domain.equals("brave.software") || domain.endsWith(".brave.software") ||
-            domain.equals("vivaldi.com") || domain.endsWith(".vivaldi.com") ||
-            // Global News & Publishing Portals
-            domain.equals("wikipedia.org") || domain.endsWith(".wikipedia.org") ||
-            domain.equals("wikimedia.org") || domain.endsWith(".wikimedia.org") ||
-            domain.equals("wikidata.org") || domain.endsWith(".wikidata.org") ||
-            domain.equals("bbc.com") || domain.endsWith(".bbc.com") ||
-            domain.equals("bbc.co.uk") || domain.endsWith(".bbc.co.uk") ||
-            domain.equals("reuters.com") || domain.endsWith(".reuters.com") ||
-            domain.equals("cnn.com") || domain.endsWith(".cnn.com") ||
-            domain.equals("nytimes.com") || domain.endsWith(".nytimes.com") ||
-            domain.equals("theguardian.com") || domain.endsWith(".theguardian.com") ||
-            domain.equals("bloomberg.com") || domain.endsWith(".bloomberg.com") ||
-            domain.equals("forbes.com") || domain.endsWith(".forbes.com") ||
-            domain.equals("medium.com") || domain.endsWith(".medium.com") ||
-            domain.equals("substack.com") || domain.endsWith(".substack.com") ||
-            domain.equals("quora.com") || domain.endsWith(".quora.com") ||
-            domain.equals("pinterest.com") || domain.endsWith(".pinterest.com") ||
-            domain.equals("pinimg.com") || domain.endsWith(".pinimg.com") ||
-            domain.equals("tumblr.com") || domain.endsWith(".tumblr.com") ||
-            domain.equals("linkedin.com") || domain.endsWith(".linkedin.com") ||
-            domain.equals("licdn.com") || domain.endsWith(".licdn.com") ||
-            domain.equals("thehindu.com") || domain.endsWith(".thehindu.com") ||
-            domain.equals("ndtv.com") || domain.endsWith(".ndtv.com") ||
-            domain.equals("indiatimes.com") || domain.endsWith(".indiatimes.com") ||
-            domain.equals("hindustantimes.com") || domain.endsWith(".hindustantimes.com") ||
-            domain.equals("indianexpress.com") || domain.endsWith(".indianexpress.com") ||
-            domain.equals("livemint.com") || domain.endsWith(".livemint.com") ||
-            domain.equals("moneycontrol.com") || domain.endsWith(".moneycontrol.com") ||
-            // Global Video & Audio Streaming
-            domain.equals("vimeo.com") || domain.endsWith(".vimeo.com") ||
-            domain.equals("vimeocdn.com") || domain.endsWith(".vimeocdn.com") ||
-            domain.equals("dailymotion.com") || domain.endsWith(".dailymotion.com") ||
-            domain.equals("dmcdn.net") || domain.endsWith(".dmcdn.net") ||
-            domain.equals("soundcloud.com") || domain.endsWith(".soundcloud.com") ||
-            domain.equals("sndcdn.com") || domain.endsWith(".sndcdn.com") ||
-            domain.equals("deezer.com") || domain.endsWith(".deezer.com") ||
-            domain.equals("tidal.com") || domain.endsWith(".tidal.com") ||
-            domain.equals("primevideo.com") || domain.endsWith(".primevideo.com") ||
-            domain.equals("hulu.com") || domain.endsWith(".hulu.com") ||
-            domain.equals("max.com") || domain.endsWith(".max.com") ||
-            domain.equals("hbomax.com") || domain.endsWith(".hbomax.com") ||
-            domain.equals("crunchyroll.com") || domain.endsWith(".crunchyroll.com") ||
-            // Essential URL Shorteners & Shared Links (Prevents Broken Outbound Clicks)
-            domain.equals("bit.ly") || domain.endsWith(".bit.ly") ||
-            domain.equals("tinyurl.com") || domain.endsWith(".tinyurl.com") ||
-            domain.equals("t.co") || domain.endsWith(".t.co") ||
-            domain.equals("linktr.ee") || domain.endsWith(".linktr.ee") ||
-            domain.equals("cutt.ly") || domain.endsWith(".cutt.ly") ||
-            domain.equals("is.gd") || domain.endsWith(".is.gd") ||
-            domain.equals("ow.ly") || domain.endsWith(".ow.ly") ||
-            domain.equals("buff.ly") || domain.endsWith(".buff.ly") ||
-            domain.equals("rebrand.ly") || domain.endsWith(".rebrand.ly") ||
-            domain.equals("shorturl.at") || domain.endsWith(".shorturl.at") ||
-            // Search Engines, Knowledge & Verification
-            domain.equals("startpage.com") || domain.endsWith(".startpage.com") ||
-            domain.equals("ecosia.org") || domain.endsWith(".ecosia.org") ||
-            domain.equals("qwant.com") || domain.endsWith(".qwant.com") ||
-            domain.equals("searx.me") || domain.endsWith(".searx.me") ||
-            domain.equals("baidu.com") || domain.endsWith(".baidu.com") ||
-            domain.equals("yandex.com") || domain.endsWith(".yandex.com") ||
-            domain.equals("wolframalpha.com") || domain.endsWith(".wolframalpha.com") ||
-            domain.equals("archive.org") || domain.endsWith(".archive.org") ||
-            domain.equals("imdb.com") || domain.endsWith(".imdb.com") ||
-            domain.equals("rottentomatoes.com") || domain.endsWith(".rottentomatoes.com") ||
-            // Travel, Logistics & Local Booking
-            domain.equals("booking.com") || domain.endsWith(".booking.com") ||
-            domain.equals("agoda.com") || domain.endsWith(".agoda.com") ||
-            domain.equals("airbnb.com") || domain.endsWith(".airbnb.com") ||
-            domain.equals("expedia.com") || domain.endsWith(".expedia.com") ||
-            domain.equals("makemytrip.com") || domain.endsWith(".makemytrip.com") ||
-            domain.equals("irctc.co.in") || domain.endsWith(".irctc.co.in") ||
-            domain.equals("goibibo.com") || domain.endsWith(".goibibo.com") ||
-            domain.equals("cleartrip.com") || domain.endsWith(".cleartrip.com") ||
-            domain.equals("tripadvisor.com") || domain.endsWith(".tripadvisor.com") ||
-            domain.equals("uber.com") || domain.endsWith(".uber.com") ||
-            domain.equals("ola.cabs") || domain.endsWith(".ola.cabs") ||
-            domain.equals("rapido.bike") || domain.endsWith(".rapido.bike") ||
-            // International E-Commerce
-            domain.equals("shopee.com") || domain.endsWith(".shopee.com") ||
-            domain.equals("lazada.com") || domain.endsWith(".lazada.com") ||
-            domain.equals("tokopedia.com") || domain.endsWith(".tokopedia.com") ||
-            domain.equals("taobao.com") || domain.endsWith(".taobao.com") ||
-            domain.equals("tmall.com") || domain.endsWith(".tmall.com") ||
-            domain.equals("jd.com") || domain.endsWith(".jd.com") ||
-            // Cloud, Serverless & Web Hosting Platforms
-            domain.equals("docker.com") || domain.endsWith(".docker.com") ||
-            domain.equals("npmjs.com") || domain.endsWith(".npmjs.com") ||
-            domain.equals("pypi.org") || domain.endsWith(".pypi.org") ||
-            domain.equals("render.com") || domain.endsWith(".render.com") ||
-            domain.equals("fly.io") || domain.endsWith(".fly.io") ||
-            domain.equals("supabase.co") || domain.endsWith(".supabase.co") ||
-            domain.equals("supabase.com") || domain.endsWith(".supabase.com") ||
-            domain.equals("firebase.google.com") || domain.endsWith(".firebase.google.com") ||
-            domain.equals("firebaseio.com") || domain.endsWith(".firebaseio.com") ||
-            // Education & MOOCs
-            domain.equals("coursera.org") || domain.endsWith(".coursera.org") ||
-            domain.equals("edx.org") || domain.endsWith(".edx.org") ||
-            domain.equals("udemy.com") || domain.endsWith(".udemy.com") ||
-            domain.equals("khanacademy.org") || domain.endsWith(".khanacademy.org") ||
-            // Global Search Engines & Browser Infrastructure
-            domain.equals("bing.com") || domain.endsWith(".bing.com") ||
-            domain.equals("yahoo.com") || domain.endsWith(".yahoo.com") ||
-            domain.equals("duckduckgo.com") || domain.endsWith(".duckduckgo.com") ||
-            domain.equals("brave.com") || domain.endsWith(".brave.com") ||
-            // Captive Portals & Network Login Detection
-            domain.equals("connectivitycheck.gstatic.com") ||
-            domain.equals("connectivitycheck.android.com") ||
-            domain.equals("clients3.google.com") ||
-            domain.equals("captive.apple.com") ||
-            domain.equals("appleiphonecell.com") ||
-            domain.equals("www.msftconnecttest.com") ||
-            domain.equals("ipv6.msftconnecttest.com") ||
-            domain.equals("msftncsi.com") ||
-            domain.equals("detectportal.firefox.com") ||
-            domain.equals("connectivity.samsung.com") ||
-            domain.equals("captive.vivo.com") ||
-            domain.equals("connect.rom.miui.com") ||
-            domain.equals("nmcheck.gnome.org") ||
-            domain.equals("network-test.debian.org") ||
-            // Authentication, SSO & Security Handshakes
-            domain.equals("accounts.google.com") || domain.endsWith(".accounts.google.com") ||
-            domain.equals("login.microsoftonline.com") ||
-            domain.equals("appleid.apple.com") ||
-            domain.equals("auth0.com") || domain.endsWith(".auth0.com") ||
-            domain.equals("recaptcha.net") || domain.endsWith(".recaptcha.net") ||
-            domain.equals("hcaptcha.com") || domain.endsWith(".hcaptcha.com") ||
-            domain.equals("challenges.cloudflare.com") ||
-            // Global Web Assets, UI Frameworks & Essential CDNs
-            domain.equals("floating-ui.com") || domain.endsWith(".floating-ui.com") ||
-            domain.equals("b-cdn.net") || domain.endsWith(".b-cdn.net") ||
-            domain.equals("bunnycdn.com") || domain.endsWith(".bunnycdn.com") ||
-            domain.equals("ad.nl") || domain.endsWith(".ad.nl") ||
-            // Global Productivity & Enterprise Communication
-            domain.equals("slack.com") || domain.endsWith(".slack.com") ||
-            domain.equals("zoom.us") || domain.endsWith(".zoom.us") ||
-            domain.equals("notion.so") || domain.endsWith(".notion.so") ||
-            domain.equals("figma.com") || domain.endsWith(".figma.com") ||
-            domain.equals("linear.app") || domain.endsWith(".linear.app") ||
-            // Global Retail & Banking Gateways
-            domain.equals("temu.com") || domain.endsWith(".temu.com") ||
-            domain.equals("shein.com") || domain.endsWith(".shein.com") ||
-            domain.equals("chase.com") || domain.endsWith(".chase.com") ||
-            domain.equals("bankofamerica.com") || domain.endsWith(".bankofamerica.com") ||
-            domain.equals("wellsfargo.com") || domain.endsWith(".wellsfargo.com") ||
-            domain.equals("hdfcbank.com") || domain.endsWith(".hdfcbank.com") ||
-            domain.equals("icicibank.com") || domain.endsWith(".icicibank.com") ||
-            domain.equals("sbi.co.in") || domain.endsWith(".sbi.co.in");
+        if (ESSENTIAL_EXACT_ONLY.contains(domain) || ESSENTIAL_EXACT_OR_SUFFIX.contains(domain)) {
+            return true;
+        }
+        String walk = domain;
+        while (true) {
+            int dot = walk.indexOf('.');
+            if (dot == -1) break;
+            walk = walk.substring(dot + 1);
+            if (ESSENTIAL_EXACT_OR_SUFFIX.contains(walk) || ESSENTIAL_SUFFIX_ONLY.contains(walk)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
