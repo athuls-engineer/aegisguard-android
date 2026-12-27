@@ -2,6 +2,29 @@
 
 All notable changes to the **AegisGuard** Android project are documented in this file.
 
+## [3.1.14] - 2026-12-27
+### Highlights: Complete Security, Reliability & Platform-Compliance Hardening (Full Audit Fixes)
+- **Critical Fixes**:
+  - **Removed Hardcoded Keystore Credentials (`build_apk.ps1`)**: Signing credentials are now read from `AEGIS_KEYSTORE_PASS` / `AEGIS_KEY_PASS` / `AEGIS_KEY_ALIAS` environment variables instead of plaintext in the build script.
+  - **Fixed Snooze/Pause Auto-Resume (`FilterEngine.java`, `AegisVpnService.java`)**: `FilterEngine.evaluate()` now checks `pauseUntilTimestamp` directly and automatically clears `isPaused = false` when the snooze timer expires, eliminating permanent silent ad-blocking bypass.
+- **High-Severity Security & Reliability Fixes**:
+  - **Removed Compromised Domain Whitelist (`FilterEngine.java`)**: Removed `polyfill.io` and `cloudflareinsights.com` from `isEssentialService()`, and added `MALWARE_DOMAINS` protection check inside `isEssentialService()`.
+  - **Locked Down `AegisWatchdogReceiver` (`AndroidManifest.xml`, `AegisWatchdogReceiver.java`)**: Set `android:exported="false"`, removed system broadcasts from the watchdog receiver, and explicitly validated `ACTION_WATCHDOG_HEARTBEAT` / `ACTION_RESURRECT`.
+  - **Eliminated `directBootAware` CE-Storage Crash Risk (`AndroidManifest.xml`, `BootReceiver.java`)**: Removed `directBootAware="true"` and `LOCKED_BOOT_COMPLETED` from receivers accessing credential-encrypted `SharedPreferences`.
+  - **Android 12–14 Exact Alarm Compliance (`AegisWatchdogReceiver.java`)**: Gated `setExactAndAllowWhileIdle()` behind `canScheduleExactAlarms()` on API 31+, falling back safely to `setAndAllowWhileIdle()`.
+  - **DNS Response Verification & Buffer Safety (`DnsForwarder.java`)**: Sliced `recvBuffer` to `respLen` before parsing, verified `recvPacket.getAddress()` matches a queried upstream target, stopped re-arming 7-day stale cache on errors/authoritative `NXDOMAIN`, and honored user-selected DNS provider in `prewarmHotDomains()`.
+  - **Fixed Split Tunneling App Picker on Android 11–14+ (`AndroidManifest.xml`)**: Added `<intent>` query for `MAIN`/`LAUNCHER` inside `<queries>` so all user-installed apps appear in the bypass chooser.
+  - **HTTPS-Only Feed Redirects & 25 MB Cap (`DynamicFeedParser.java`)**: Disabled automatic redirects, rejected non-HTTPS redirect downgrades, and wrapped streams in `LimitedInputStream` (25 MB cap).
+  - **VPN Consent Guard (`AegisTileService.java`, `AegisVpnService.java`)**: Verified `VpnService.prepare()` before starting so the service never loops without consent.
+- **Medium & Quality Fixes**:
+  - Preserved `shield_enabled` when resetting stats (`AegisVpnService.java`, `MainActivity.java`).
+  - Added `goAsync()` to `FilterUpdateReceiver` for reliable 5-hour background updates.
+  - Made `DynamicFilterManager` cache persistence safe (try-with-resources + never deleting existing cache before securing rename).
+  - Fixed broken custom DNS IPv4 regex, added `isFinishing()`/`isDestroyed()` guards in `SettingsActivity`, fixed Turkish-locale `.toLowerCase(Locale.US)`, added `ipHeaderLen >= 20` check on IPv4 TCP RST, captured `sTrafficListener` locally to eliminate NPE race, disabled `android:allowBackup`, removed `System.gc()` and dead `DnsPacketParser` stub, removed ineffective battery-optimization auto-prompt, converted Live Inspector height to `dp`, and unified provider labels.
+- **Verification**:
+  - `AegisGuardStressTest`: **100,000 / 100,000 (100.00%)** in 1.04s (95,969/sec; `0.0200 ms/domain`).
+  - **TurtleCute**: **126 / 126 (100.0%)**, **D3Host**: **131 / 131 (100.0%)**, **CanYouBlockIt**: **26 / 26 (100.0%)**, **AdBlock-Tester External Domains**: **13 / 13 (100.0%)**.
+
 ## [3.1.13] - 2026-12-27
 ### Highlights: Respect Other VPNs — Stop Overriding / Hijacking User VPN Connections
 - **Fixed `onRevoke()` Auto-Resurrection Bug (`AegisVpnService.java`)**:

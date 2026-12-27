@@ -94,7 +94,7 @@ public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
 
     private final String[] dnsProviderNames = {
-        "Aegis Turbo Racing (ISP + Cloudflare 1.1.1.1) [Fastest]",
+        "Aegis Turbo Racing (Cloudflare + Google + ISP) [Fastest]",
         "Cloudflare Anycast (1.1.1.1 & 1.0.0.1) [Privacy]",
         "Google Public DNS (8.8.8.8 & 8.8.4.4) [Reliable]",
         "Quad9 Swiss DNS (9.9.9.9 & 149.112.112.112) [Secure]",
@@ -469,6 +469,7 @@ public class SettingsActivity extends Activity {
 
                         @Override
                         public void onUpdateCompleted(boolean success, int newRulesCount, String message) {
+                            if (isFinishing() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed())) return;
                             btnUpdateFiltersNow.setEnabled(true);
                             btnUpdateFiltersNow.setText("CHECK NOW");
                             btnUpdateFiltersNow.setAlpha(1.0f);
@@ -549,7 +550,7 @@ public class SettingsActivity extends Activity {
             .setPositiveButton("Add", new DialogInterface.OnClickListener() {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
-                    String domain = et.getText().toString().trim().toLowerCase();
+                    String domain = et.getText().toString().trim().toLowerCase(Locale.US);
                     if (domain.startsWith("http://")) domain = domain.substring(7);
                     if (domain.startsWith("https://")) domain = domain.substring(8);
                     if (domain.contains("/")) domain = domain.substring(0, domain.indexOf('/'));
@@ -695,7 +696,7 @@ public class SettingsActivity extends Activity {
                 @Override
                 public void onClick(DialogInterface dialog, int which) {
                     String ip = input.getText().toString().trim();
-                    if (ip.matches("^((25[0-5]|(2[0-4]|1\\d|[1-9]|)\\d)\\.?\\b){4}$")) {
+                    if (ip.matches("^((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)$")) {
                         String customKey = "custom:" + ip;
                         prefs.edit().putString(KEY_DNS_PROVIDER, customKey).apply();
                         tvCurrentDnsProvider.setText("Custom: " + ip);
@@ -805,6 +806,7 @@ public class SettingsActivity extends Activity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        if (isFinishing() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed())) return;
                         if (tvDnsBenchmarkStatus != null) {
                             if (finalLowest < Long.MAX_VALUE) {
                                 tvDnsBenchmarkStatus.setText("Fastest: " + finalFastest + " (" + finalLowest + "ms)");
@@ -885,6 +887,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void displayBypassAppChooser(final List<AppInfoItem> appList) {
+        if (isFinishing() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && isDestroyed())) return;
         if (appList.isEmpty()) {
             Toast.makeText(this, "No launchable applications found", Toast.LENGTH_SHORT).show();
             return;

@@ -42,6 +42,9 @@ public class AegisWatchdogReceiver extends BroadcastReceiver {
         if (context == null || intent == null) return;
 
         String action = intent.getAction();
+        if (!ACTION_WATCHDOG_HEARTBEAT.equals(action) && !ACTION_RESURRECT.equals(action)) {
+            return;
+        }
         Log.i(TAG, "Watchdog triggered with action: " + action);
 
         PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
@@ -156,7 +159,13 @@ public class AegisWatchdogReceiver extends BroadcastReceiver {
             );
 
             long triggerAt = SystemClock.elapsedRealtime() + 300L; // 300ms immediate resurrection
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (am.canScheduleExactAlarms()) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);
             } else {
                 am.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi);

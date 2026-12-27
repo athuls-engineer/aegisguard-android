@@ -430,13 +430,13 @@ public class DnsForwarder {
             }
 
             // Upstream returned an error (SERVFAIL, REFUSED, NXDOMAIN).
-            // If we have a previously cached valid response (even if stale), serve it!
-            // This permanently prevents "website not loading after a few days" when an ISP/carrier has transient DNS outages.
-            if (cached != null) {
+            // For transient server failures (SERVFAIL/REFUSED), serve cached valid entry without resetting expiry.
+            // Never mask authoritative NXDOMAIN (rcode == 3) indefinitely.
+            int errRcode = rawResponse[3] & 0x0F;
+            if (cached != null && errRcode != 3) {
                 byte[] response = Arrays.copyOf(cached.rawPayload, cached.rawPayload.length);
                 response[0] = (byte) ((query.txId >> 8) & 0xFF);
                 response[1] = (byte) (query.txId & 0xFF);
-                putCache(cacheKey, cached.rawPayload); // Re-arm cache grace period
                 return response;
             }
 
@@ -445,12 +445,11 @@ public class DnsForwarder {
             return rawResponse;
         }
 
-        // 3. Resilient Fallback: If cache had an existing entry (even if expired), return it rather than breaking the website!
+        // 3. Resilient Fallback: If cache had an existing entry (even if expired), return it on total upstream timeout!
         if (cached != null) {
             byte[] response = Arrays.copyOf(cached.rawPayload, cached.rawPayload.length);
             response[0] = (byte) ((query.txId >> 8) & 0xFF);
             response[1] = (byte) (query.txId & 0xFF);
-            putCache(cacheKey, cached.rawPayload); // Re-arm cache grace period
             return response;
         }
 
@@ -532,7 +531,6 @@ public class DnsForwarder {
             boolean firstRetryDone = false;
             boolean secondRetryDone = false;
             byte[] backupEmptyResponse = null;
-            long emptyReceivedTime = 0;
             byte[] backupErrorResponse = null;
 
             while (System.currentTimeMillis() < deadline) {
@@ -588,22 +586,23 @@ public class DnsForwarder {
                 try {
                     socket.receive(recvPacket);
                     int respLen = recvPacket.getLength();
-                    if (respLen >= 12) {
+                    InetAddress fromAddr = recvPacket.getAddress();
+                    if (respLen >= 12 && fromAddr != null && targets.contains(fromAddr)) {
                         int respTxId = ((recvBuffer[0] & 0xFF) << 8) | (recvBuffer[1] & 0xFF);
                         if (respTxId == expectedTxId) {
-                            int rcode = recvBuffer[3] & 0x0F;
-                            int ancount = ((recvBuffer[6] & 0xFF) << 8) | (recvBuffer[7] & 0xFF);
+                            byte[] respCopy = Arrays.copyOf(recvBuffer, respLen);
+                            int rcode = respCopy[3] & 0x0F;
+                            int ancount = ((respCopy[6] & 0xFF) << 8) | (respCopy[7] & 0xFF);
 
                             if (rcode == 0) {
                                 if (ancount > 0) {
-                                    if (DnsPacketParser.hasValidIpAnswer(recvBuffer, qType)) {
+                                    if (DnsPacketParser.hasValidIpAnswer(respCopy, qType)) {
                                         // True winning answer with valid IP or record! Return immediately!
-                                        return Arrays.copyOf(recvBuffer, respLen);
+                                        return respCopy;
                                     } else {
                                         // Answer contains 0.0.0.0 or 127.0.0.1 (ISP sinkhole / bogus record)
                                         if (backupEmptyResponse == null) {
-                                            backupEmptyResponse = Arrays.copyOf(recvBuffer, respLen);
-                                            emptyReceivedTime = System.currentTimeMillis();
+                                            backupEmptyResponse = respCopy;
                                         }
                                     }
                                 } else {
@@ -611,16 +610,15 @@ public class DnsForwarder {
                                     // For AAAA (IPv6), HTTPS (Type 65), CNAME, TXT, etc.:
                                     // The domain has no records of this type. Return immediately without stalling!
                                     if (qType != 1) { // 1 = TYPE_A
-                                        return Arrays.copyOf(recvBuffer, respLen);
+                                        return respCopy;
                                     }
                                     if (backupEmptyResponse == null) {
-                                        backupEmptyResponse = Arrays.copyOf(recvBuffer, respLen);
-                                        emptyReceivedTime = System.currentTimeMillis();
+                                        backupEmptyResponse = respCopy;
                                     }
                                 }
                             } else {
                                 if (backupErrorResponse == null) {
-                                    backupErrorResponse = Arrays.copyOf(recvBuffer, respLen);
+                                    backupErrorResponse = respCopy;
                                 }
                             }
                         }
@@ -765,8 +763,13 @@ public class DnsForwarder {
                                     txId = (txId + 1) & 0xFFFF;
                                     byte[] queryPacket = buildSyntheticDnsQuery(domain, qtype, txId);
 
-                                    // Send to ECS-capable resolver (Google 8.8.8.8) for optimal local edge caching
-                                    InetAddress primary = InetAddress.getByName("8.8.8.8");
+                                    // Honor user's chosen DNS provider; use ECS-capable Google 8.8.8.8 only in "racing" mode
+                                    InetAddress primary;
+                                    if ("racing".equals(selectedProvider) || upstreamServers.isEmpty()) {
+                                        primary = InetAddress.getByName("8.8.8.8");
+                                    } else {
+                                        primary = upstreamServers.get(0);
+                                    }
                                     DatagramPacket sendPack = new DatagramPacket(queryPacket, queryPacket.length, primary, 53);
                                     prewarmSocket.send(sendPack);
 

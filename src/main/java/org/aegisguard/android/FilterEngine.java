@@ -45,6 +45,7 @@ public class FilterEngine {
     }
 
     public static volatile boolean isPaused = false;
+    public static volatile long pauseUntilTimestamp = 0L;
     public static volatile boolean blockAds = true;
     public static volatile boolean blockPopups = true;
     public static volatile boolean blockTrackers = true;
@@ -78,7 +79,7 @@ public class FilterEngine {
             CUSTOM_WHITELIST.clear();
             if (white != null) {
                 for (String d : white) {
-                    String clean = d.trim().toLowerCase();
+                    String clean = d.trim().toLowerCase(java.util.Locale.US);
                     if (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1);
                     if (!clean.isEmpty()) CUSTOM_WHITELIST.add(clean);
                 }
@@ -87,7 +88,7 @@ public class FilterEngine {
             CUSTOM_BLACKLIST.clear();
             if (black != null) {
                 for (String d : black) {
-                    String clean = d.trim().toLowerCase();
+                    String clean = d.trim().toLowerCase(java.util.Locale.US);
                     if (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1);
                     if (!clean.isEmpty()) CUSTOM_BLACKLIST.add(clean);
                 }
@@ -108,7 +109,7 @@ public class FilterEngine {
 
     public static boolean addCustomWhitelist(android.content.Context context, String domain) {
         if (domain == null) return false;
-        String clean = domain.trim().toLowerCase();
+        String clean = domain.trim().toLowerCase(java.util.Locale.US);
         if (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1);
         if (clean.isEmpty()) return false;
         CUSTOM_BLACKLIST.remove(clean);
@@ -120,7 +121,7 @@ public class FilterEngine {
 
     public static boolean addCustomBlacklist(android.content.Context context, String domain) {
         if (domain == null) return false;
-        String clean = domain.trim().toLowerCase();
+        String clean = domain.trim().toLowerCase(java.util.Locale.US);
         if (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1);
         if (clean.isEmpty()) return false;
         CUSTOM_WHITELIST.remove(clean);
@@ -132,7 +133,7 @@ public class FilterEngine {
 
     public static boolean removeCustomRule(android.content.Context context, String domain) {
         if (domain == null) return false;
-        String clean = domain.trim().toLowerCase();
+        String clean = domain.trim().toLowerCase(java.util.Locale.US);
         if (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1);
         boolean removed = CUSTOM_WHITELIST.remove(clean) | CUSTOM_BLACKLIST.remove(clean);
         saveCustomRules(context);
@@ -149,14 +150,14 @@ public class FilterEngine {
 
     public static boolean isCustomWhitelisted(String domain) {
         if (domain == null) return false;
-        String clean = domain.trim().toLowerCase();
+        String clean = domain.trim().toLowerCase(java.util.Locale.US);
         if (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1);
         return CUSTOM_WHITELIST.contains(clean);
     }
 
     public static boolean isCustomBlacklisted(String domain) {
         if (domain == null) return false;
-        String clean = domain.trim().toLowerCase();
+        String clean = domain.trim().toLowerCase(java.util.Locale.US);
         if (clean.endsWith(".")) clean = clean.substring(0, clean.length() - 1);
         return CUSTOM_BLACKLIST.contains(clean);
     }
@@ -800,7 +801,8 @@ public class FilterEngine {
         String curCheck = domain;
         while (curCheck.contains(".")) {
             if (AD_DOMAINS.contains(curCheck) || TRACKER_DOMAINS.contains(curCheck) || FINGERPRINT_DOMAINS.contains(curCheck) ||
-                OEM_DOMAINS.contains(curCheck) || POPUP_DOMAINS.contains(curCheck) || CRYPTOMINER_DOMAINS.contains(curCheck)) {
+                OEM_DOMAINS.contains(curCheck) || POPUP_DOMAINS.contains(curCheck) || CRYPTOMINER_DOMAINS.contains(curCheck) ||
+                MALWARE_DOMAINS.contains(curCheck)) {
                 return false;
             }
             int dot = curCheck.indexOf('.');
@@ -964,7 +966,6 @@ public class FilterEngine {
             domain.endsWith(".gov") || domain.endsWith(".edu") ||
             domain.equals("cloudflare.com") || domain.endsWith(".cloudflare.com") ||
             domain.equals("cloudflare.net") || domain.endsWith(".cloudflare.net") ||
-            domain.equals("cloudflareinsights.com") || domain.endsWith(".cloudflareinsights.com") ||
             domain.endsWith(".cloudfront.net") || domain.endsWith(".fastly.net") || domain.endsWith(".fastlylb.net") ||
             domain.endsWith(".akamaized.net") || domain.endsWith(".akamaihd.net") || domain.endsWith(".akamai.net") ||
             domain.endsWith(".edgekey.net") || domain.endsWith(".edgesuite.net") ||
@@ -1016,7 +1017,6 @@ public class FilterEngine {
             domain.equals("w.org") || domain.endsWith(".w.org") ||
             domain.equals("s.w.org") || domain.endsWith(".s.w.org") ||
             domain.equals("jquery.com") || domain.endsWith(".jquery.com") ||
-            domain.equals("polyfill.io") || domain.endsWith(".polyfill.io") ||
             domain.equals("staticflickr.com") || domain.endsWith(".staticflickr.com") ||
             domain.equals("imgur.com") || domain.endsWith(".imgur.com") ||
             domain.equals("tenor.com") || domain.endsWith(".tenor.com") ||
@@ -1187,14 +1187,19 @@ public class FilterEngine {
             return new MatchResult(Decision.CLEAN, "Clean Traffic", "Whitelisted");
         }
 
-        String domain = rawDomain.trim().toLowerCase();
+        String domain = rawDomain.trim().toLowerCase(java.util.Locale.US);
         if (domain.endsWith(".")) {
             domain = domain.substring(0, domain.length() - 1);
         }
 
-        // 0. SNOOZE / PAUSE PROTECTION
+        // 0. SNOOZE / PAUSE PROTECTION (auto-resumes immediately once timer expires)
         if (isPaused) {
-            return new MatchResult(Decision.CLEAN, "Defense Snoozed/Paused", "Snoozed");
+            long until = pauseUntilTimestamp;
+            if (until <= 0L || System.currentTimeMillis() < until) {
+                return new MatchResult(Decision.CLEAN, "Defense Snoozed/Paused", "Snoozed");
+            }
+            isPaused = false;
+            pauseUntilTimestamp = 0L;
         }
 
         // 1. CUSTOM USER WHITELIST (Highest Priority 1 - Instant Override)

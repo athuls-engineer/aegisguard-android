@@ -1,6 +1,7 @@
 package org.aegisguard.android;
 
 import android.content.Intent;
+import android.net.VpnService;
 import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
@@ -32,6 +33,19 @@ public class AegisTileService extends TileService {
             stopIntent.setAction(AegisVpnService.ACTION_STOP);
             startService(stopIntent);
         } else {
+            if (VpnService.prepare(this) != null) {
+                Intent launchIntent = new Intent(this, MainActivity.class);
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (Build.VERSION.SDK_INT >= 34) {
+                    startActivityAndCollapse(android.app.PendingIntent.getActivity(
+                        this, 0, launchIntent,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE
+                    ));
+                } else {
+                    startActivityAndCollapse(launchIntent);
+                }
+                return;
+            }
             Intent startIntent = new Intent(this, AegisVpnService.class);
             startIntent.setAction(AegisVpnService.ACTION_START);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

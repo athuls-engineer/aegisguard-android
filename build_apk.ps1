@@ -90,27 +90,34 @@ try {
 }
 
 Write-Host "=== Step 6: 4-Byte ZipAligning APK ===" -ForegroundColor Cyan
-$AlignedApk = "$OutDir\AegisGuard-v3.1.13-aligned.apk"
+$AlignedApk = "$OutDir\AegisGuard-v3.1.14-aligned.apk"
 & $Zipalign -p -f -v 4 "$UnsignedApk" "$AlignedApk" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Zipalign failed" }
 
 Write-Host "=== Step 7: Verifying Permanent Production Keystore ===" -ForegroundColor Cyan
 $KeystoreDir = "$ProjectDir\keystore"
 $Keystore = "$KeystoreDir\aegisguard-release.keystore"
+$KeystorePass = $env:AEGIS_KEYSTORE_PASS
+$KeyPass = if ($env:AEGIS_KEY_PASS) { $env:AEGIS_KEY_PASS } else { $KeystorePass }
+$KeyAlias = if ($env:AEGIS_KEY_ALIAS) { $env:AEGIS_KEY_ALIAS } else { "aegisguard" }
+if (-not $KeystorePass) {
+    throw "Missing signing credential. Set AEGIS_KEYSTORE_PASS (and optionally AEGIS_KEY_PASS / AEGIS_KEY_ALIAS) in your environment."
+}
+$env:AEGIS_KEY_PASS = $KeyPass
 if (!(Test-Path $Keystore)) {
     if (!(Test-Path $KeystoreDir)) { New-Item -ItemType Directory -Path $KeystoreDir -Force | Out-Null }
     & $Keytool -genkeypair -v `
         -keystore $Keystore `
-        -alias aegisguard `
+        -alias $KeyAlias `
         -keyalg RSA -keysize 2048 -validity 10000 `
-        -storepass aegisguardpass -keypass aegisguardpass `
+        -storepass $KeystorePass -keypass $KeyPass `
         -dname "CN=AegisGuard, OU=Security, O=Aegis, L=MountainView, ST=CA, C=US"
     if ($LASTEXITCODE -ne 0) { throw "Keytool failed" }
 }
 
 Write-Host "=== Step 8: Cryptographically Signing APK (v1, v2, v3 schemes) ===" -ForegroundColor Cyan
-$FinalApk = "$OutDir\AegisGuard-v3.1.13-release.apk"
-& cmd.exe /c "`"$ApkSigner`" sign --ks `"$Keystore`" --ks-pass pass:aegisguardpass --key-pass pass:aegisguardpass --ks-key-alias aegisguard --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --min-sdk-version 21 --out `"$FinalApk`" `"$AlignedApk`""
+$FinalApk = "$OutDir\AegisGuard-v3.1.14-release.apk"
+& cmd.exe /c "`"$ApkSigner`" sign --ks `"$Keystore`" --ks-pass env:AEGIS_KEYSTORE_PASS --key-pass env:AEGIS_KEY_PASS --ks-key-alias $KeyAlias --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --min-sdk-version 21 --out `"$FinalApk`" `"$AlignedApk`""
 if ($LASTEXITCODE -ne 0) { throw "ApkSigner failed" }
 
 Write-Host "=== Step 9: Verifying APK Signatures ===" -ForegroundColor Cyan
@@ -118,13 +125,13 @@ Write-Host "=== Step 9: Verifying APK Signatures ===" -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { throw "Apk verification failed" }
 
 # Copy to user's Downloads, Project root (HTTP Server), and brain artifact directory
-$DownloadsApk = "C:\Users\athul_nuy2ni9\Downloads\AegisGuard-v3.1.13-release.apk"
+$DownloadsApk = "C:\Users\athul_nuy2ni9\Downloads\AegisGuard-v3.1.14-release.apk"
 Copy-Item -Force $FinalApk $DownloadsApk
-Copy-Item -Force $FinalApk "$ProjectDir\AegisGuard-v3.1.13-release.apk"
+Copy-Item -Force $FinalApk "$ProjectDir\AegisGuard-v3.1.14-release.apk"
 
 $BrainDir = "C:\Users\athul_nuy2ni9\.gemini\antigravity\brain\33d1dec8-b1ae-4695-9d9a-e8d94b5ec2a3"
 if (Test-Path $BrainDir) {
-    Copy-Item -Force $FinalApk "$BrainDir\AegisGuard-v3.1.13-release.apk"
+    Copy-Item -Force $FinalApk "$BrainDir\AegisGuard-v3.1.14-release.apk"
 }
 
 Write-Host "==========================================================" -ForegroundColor Green

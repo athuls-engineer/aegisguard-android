@@ -22,7 +22,6 @@ public class BootReceiver extends BroadcastReceiver {
         Log.i(TAG, "Received broadcast action: " + action);
 
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) ||
-            "android.intent.action.LOCKED_BOOT_COMPLETED".equals(action) ||
             "android.intent.action.QUICKBOOT_POWERON".equals(action) ||
             "com.htc.intent.action.QUICKBOOT_POWERON".equals(action) ||
             Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {

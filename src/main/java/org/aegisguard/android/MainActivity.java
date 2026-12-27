@@ -292,7 +292,11 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
                     AegisVpnService.bytesSaved.set(0);
 
                     if (statsPrefs != null) {
-                        statsPrefs.edit().clear().apply();
+                        statsPrefs.edit()
+                            .remove("ads_blocked")
+                            .remove("trackers_blocked")
+                            .remove("bytes_saved")
+                            .apply();
                     }
                     displayedAdsCount = 0;
                     displayedTrackersCount = 0;
@@ -309,16 +313,6 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST_CODE);
             }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-                if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
-                    Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                    intent.setData(Uri.parse("package:" + getPackageName()));
-                    startActivity(intent);
-                }
-            } catch (Throwable ignored) {}
         }
     }
 
@@ -684,7 +678,7 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
             } else if (provider != null && provider.startsWith("custom:")) {
                 tvUpstreamStatus.setText("Custom: " + provider.substring("custom:".length()));
             } else {
-                tvUpstreamStatus.setText("Racing (Cloudflare + Google Anycast)");
+                tvUpstreamStatus.setText("Racing (Cloudflare + Google + ISP)");
             }
         }
 
@@ -756,8 +750,11 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
         final int[] currentFilter = {0}; // 0=ALL, 1=BLOCKED, 2=ALLOWED
 
         final ScrollView scrollView = new ScrollView(this);
+        int maxListHeightPx = (int) android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_DIP, 320, getResources().getDisplayMetrics()
+        );
         scrollView.setLayoutParams(new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 800));
+            LinearLayout.LayoutParams.MATCH_PARENT, maxListHeightPx));
         final LinearLayout listContainer = new LinearLayout(this);
         listContainer.setOrientation(LinearLayout.VERTICAL);
         scrollView.addView(listContainer);
@@ -766,7 +763,7 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
             @Override
             public void run() {
                 listContainer.removeAllViews();
-                String query = etSearch.getText().toString().trim().toLowerCase();
+                String query = etSearch.getText().toString().trim().toLowerCase(java.util.Locale.US);
                 List<QueryLogEntry> snapshot;
                 synchronized (detailedLogs) {
                     snapshot = new ArrayList<>(detailedLogs);
@@ -785,7 +782,7 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
                 for (final QueryLogEntry entry : snapshot) {
                     if (currentFilter[0] == 1 && !entry.blocked) continue;
                     if (currentFilter[0] == 2 && entry.blocked) continue;
-                    if (!query.isEmpty() && !entry.domain.toLowerCase().contains(query)) continue;
+                    if (!query.isEmpty() && !entry.domain.toLowerCase(java.util.Locale.US).contains(query)) continue;
 
                     LinearLayout itemRow = new LinearLayout(MainActivity.this);
                     itemRow.setOrientation(LinearLayout.HORIZONTAL);

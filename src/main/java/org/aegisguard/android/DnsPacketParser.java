@@ -138,39 +138,6 @@ public class DnsPacketParser {
     }
 
     /**
-     * Synthesizes an immediate in-memory Null-Routing (0.0.0.0 / ::) DNS payload (< 0.01ms)
-     * with an authoritative 1-hour TTL (3600s).
-     */
-    public static byte[] createSinkholeDnsPayload(DnsQueryInfo query) {
-        int questionLen = query.questionLength;
-        boolean isA = (query.qType == TYPE_A);
-        boolean isAaaa = (query.qType == TYPE_AAAA);
-
-        int answerLen = isA ? 16 : (isAaaa ? 28 : 0);
-        int newDnsPayloadLen = 12 + questionLen + answerLen;
-        byte[] dnsPayload = new byte[newDnsPayloadLen];
-
-        // 1. DNS Header
-        dnsPayload[0] = (byte) ((query.txId >> 8) & 0xFF);
-        dnsPayload[1] = (byte) (query.txId & 0xFF);
-
-        // QR=1, AA=1, RD=1, RA=1, RCODE=0 (NOERROR)
-        dnsPayload[2] = (byte) 0x85;
-        dnsPayload[3] = (byte) 0x80;
-        dnsPayload[4] = 0x00; dnsPayload[5] = 0x01; // QDCount = 1
-        dnsPayload[6] = 0x00; dnsPayload[7] = (byte) (answerLen > 0 ? 0x01 : 0x00); // ANCount = 1 or 0
-        dnsPayload[8] = 0x00; dnsPayload[9] = 0x00; // NSCount = 0
-        dnsPayload[10] = 0x00; dnsPayload[11] = 0x00; // ARCount = 0
-
-        // 2. Question section (copied verbatim from original packet)
-        if (query.dnsOffset + 12 + questionLen <= originalPacketSampleLen(query)) {
-            // Placeholder handled by caller or synthesized question
-        }
-
-        return dnsPayload;
-    }
-
-    /**
      * Synthesizes an immediate in-memory Null-Routing (0.0.0.0 / ::) response packet (< 0.01ms)
      * with an authoritative 1-hour TTL (3600s).
      * 
@@ -253,10 +220,6 @@ public class DnsPacketParser {
         }
 
         return dnsPayload;
-    }
-
-    private static int originalPacketSampleLen(DnsQueryInfo query) {
-        return query != null ? query.dnsOffset + 12 + query.questionLength : 0;
     }
 
     /**

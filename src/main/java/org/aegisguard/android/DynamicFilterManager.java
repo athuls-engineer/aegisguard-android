@@ -312,8 +312,8 @@ public class DynamicFilterManager {
     private static void saveToLocalStorage(Context context, DynamicFeedParser.ParsedThreatBundle bundle) {
         File finalFile = new File(context.getFilesDir(), CACHE_FILE_NAME);
         File tmpFile = new File(context.getFilesDir(), CACHE_FILE_NAME + ".tmp");
-        try {
-            FileOutputStream fos = new FileOutputStream(tmpFile);
+        File backupFile = new File(context.getFilesDir(), CACHE_FILE_NAME + ".bak");
+        try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
             StringBuilder sb = new StringBuilder(16384);
 
             appendTaggedDomains(fos, sb, "E|", bundle.exceptions);
@@ -327,21 +327,32 @@ public class DynamicFilterManager {
             }
             fos.flush();
             try { fos.getFD().sync(); } catch (Throwable ignored) {}
-            fos.close();
-
-            if (finalFile.exists()) {
-                finalFile.delete();
-            }
-            if (!tmpFile.renameTo(finalFile)) {
-                Log.w(TAG, "Could not rename temp threat cache file.");
-            } else {
-                Log.i(TAG, "Atomically cached " + bundle.totalBlockCount() + " dynamic rules to " + finalFile.getName());
-            }
         } catch (Throwable t) {
             Log.w(TAG, "Failed saving local threat cache: " + t.getMessage());
             if (tmpFile.exists()) {
                 try { tmpFile.delete(); } catch (Throwable ignored) {}
             }
+            return;
+        }
+
+        // Safe atomic replacement: never delete finalFile before securing a rename
+        if (tmpFile.renameTo(finalFile)) {
+            Log.i(TAG, "Atomically cached " + bundle.totalBlockCount() + " dynamic rules to " + finalFile.getName());
+            return;
+        }
+        try {
+            if (backupFile.exists()) backupFile.delete();
+            boolean backedUp = !finalFile.exists() || finalFile.renameTo(backupFile);
+            if (backedUp && tmpFile.renameTo(finalFile)) {
+                if (backupFile.exists()) backupFile.delete();
+                Log.i(TAG, "Atomically cached " + bundle.totalBlockCount() + " dynamic rules to " + finalFile.getName());
+            } else {
+                if (backupFile.exists() && !finalFile.exists()) backupFile.renameTo(finalFile);
+                if (tmpFile.exists()) tmpFile.delete();
+                Log.w(TAG, "Could not rename temp threat cache file; preserved existing cache.");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Failed replacing threat cache file: " + t.getMessage());
         }
     }
 
@@ -371,39 +382,38 @@ public class DynamicFilterManager {
             }
 
             DynamicFeedParser.ParsedThreatBundle bundle = new DynamicFeedParser.ParsedThreatBundle();
-            FileInputStream fis = new FileInputStream(file);
-            BufferedReader reader = new BufferedReader(new InputStreamReader(fis, StandardCharsets.UTF_8), 16384);
-            String line;
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty()) continue;
+            try (FileInputStream fis = new FileInputStream(file);
+                 BufferedReader reader = new BufferedReader(new InputStreamReader(fis, StandardCharsets.UTF_8), 16384)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    line = line.trim();
+                    if (line.isEmpty()) continue;
 
-                if (line.startsWith("E|")) {
-                    String dom = line.substring(2);
-                    if (DynamicFeedParser.isValidDomain(dom)) {
-                        bundle.exceptions.add(dom);
+                    if (line.startsWith("E|")) {
+                        String dom = line.substring(2);
+                        if (DynamicFeedParser.isValidDomain(dom)) {
+                            bundle.exceptions.add(dom);
+                        }
+                    } else if (line.startsWith("F|")) {
+                        String dom = line.substring(2);
+                        if (DynamicFeedParser.isSafeDynamicDomain(dom)) {
+                            bundle.fingerprints.add(dom);
+                        }
+                    } else if (line.startsWith("T|")) {
+                        String dom = line.substring(2);
+                        if (DynamicFeedParser.isSafeDynamicDomain(dom)) {
+                            bundle.trackers.add(dom);
+                        }
+                    } else if (line.startsWith("A|")) {
+                        String dom = line.substring(2);
+                        if (DynamicFeedParser.isSafeDynamicDomain(dom)) {
+                            bundle.ads.add(dom);
+                        }
+                    } else if (DynamicFeedParser.isSafeDynamicDomain(line)) {
+                        bundle.ads.add(line);
                     }
-                } else if (line.startsWith("F|")) {
-                    String dom = line.substring(2);
-                    if (DynamicFeedParser.isSafeDynamicDomain(dom)) {
-                        bundle.fingerprints.add(dom);
-                    }
-                } else if (line.startsWith("T|")) {
-                    String dom = line.substring(2);
-                    if (DynamicFeedParser.isSafeDynamicDomain(dom)) {
-                        bundle.trackers.add(dom);
-                    }
-                } else if (line.startsWith("A|")) {
-                    String dom = line.substring(2);
-                    if (DynamicFeedParser.isSafeDynamicDomain(dom)) {
-                        bundle.ads.add(dom);
-                    }
-                } else if (DynamicFeedParser.isSafeDynamicDomain(line)) {
-                    bundle.ads.add(line);
                 }
             }
-            reader.close();
-            fis.close();
 
             bundle.finalizeCategories();
             if (bundle.totalBlockCount() > 0) {

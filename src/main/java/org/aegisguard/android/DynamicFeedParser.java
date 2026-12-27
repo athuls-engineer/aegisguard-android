@@ -156,10 +156,13 @@ public final class DynamicFeedParser {
         try {
             URL currentUrl = new URL(urlString);
             for (int hop = 0; hop < 3; hop++) {
+                if (!"https".equalsIgnoreCase(currentUrl.getProtocol())) {
+                    throw new IOException("Refusing non-HTTPS feed URL: " + currentUrl.getProtocol());
+                }
                 conn = (HttpURLConnection) currentUrl.openConnection();
                 conn.setConnectTimeout(8000);
                 conn.setReadTimeout(20000);
-                conn.setInstanceFollowRedirects(true);
+                conn.setInstanceFollowRedirects(false);
                 conn.setRequestMethod("GET");
                 conn.setRequestProperty("User-Agent", "AegisGuard-ThreatEngine/3.1");
                 conn.setRequestProperty("Accept-Encoding", "gzip");
@@ -174,7 +177,11 @@ public final class DynamicFeedParser {
                     if (location == null || location.isEmpty()) {
                         throw new IOException("Redirect without Location from " + urlString);
                     }
-                    currentUrl = new URL(currentUrl, location);
+                    URL nextUrl = new URL(currentUrl, location);
+                    if (!"https".equalsIgnoreCase(nextUrl.getProtocol())) {
+                        throw new IOException("Refusing insecure redirect downgrade to " + nextUrl.getProtocol());
+                    }
+                    currentUrl = nextUrl;
                     continue;
                 }
                 if (code != HttpURLConnection.HTTP_OK) {
@@ -186,6 +193,7 @@ public final class DynamicFeedParser {
                 if (encoding != null && encoding.toLowerCase(Locale.US).contains("gzip")) {
                     in = new GZIPInputStream(in);
                 }
+                in = new LimitedInputStream(in, 25L * 1024L * 1024L);
                 return parseFeedStream(in, mode, bundle);
             }
             throw new IOException("Too many redirects for " + urlString);
@@ -487,5 +495,37 @@ public final class DynamicFeedParser {
             }
         }
         return false;
+    }
+
+    private static final class LimitedInputStream extends InputStream {
+        private final InputStream delegate;
+        private long remaining;
+
+        LimitedInputStream(InputStream delegate, long maxBytes) {
+            this.delegate = delegate;
+            this.remaining = maxBytes;
+        }
+
+        @Override
+        public int read() throws IOException {
+            if (remaining <= 0) throw new IOException("Feed exceeds maximum allowed size");
+            int b = delegate.read();
+            if (b != -1) remaining--;
+            return b;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            if (remaining <= 0) throw new IOException("Feed exceeds maximum allowed size");
+            int toRead = (int) Math.min(len, remaining);
+            int n = delegate.read(b, off, toRead);
+            if (n > 0) remaining -= n;
+            return n;
+        }
+
+        @Override
+        public void close() throws IOException {
+            delegate.close();
+        }
     }
 }

@@ -65,12 +65,15 @@ public class AegisVpnService extends VpnService implements Runnable {
     }
 
     public static void pauseProtection(long durationMs) {
-        pauseUntilTimestamp = System.currentTimeMillis() + durationMs;
+        long until = System.currentTimeMillis() + durationMs;
+        pauseUntilTimestamp = until;
+        FilterEngine.pauseUntilTimestamp = until;
         FilterEngine.isPaused = true;
     }
 
     public static void resumeProtection() {
         pauseUntilTimestamp = 0;
+        FilterEngine.pauseUntilTimestamp = 0;
         FilterEngine.isPaused = false;
     }
 
@@ -87,7 +90,11 @@ public class AegisVpnService extends VpnService implements Runnable {
         totalQueries.set(0);
         if (context != null) {
             SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            sp.edit().clear().apply();
+            sp.edit()
+                .remove("ads_blocked")
+                .remove("trackers_blocked")
+                .remove("bytes_saved")
+                .apply();
         }
     }
 
@@ -144,8 +151,9 @@ public class AegisVpnService extends VpnService implements Runnable {
             svc.saveStats();
             svc.maybeUpdateNotification();
         }
-        if (sTrafficListener != null) {
-            sTrafficListener.onTrafficEvent(domain, category, true, "< 0.05ms");
+        TrafficListener listener = sTrafficListener;
+        if (listener != null) {
+            listener.onTrafficEvent(domain, category, true, "< 0.05ms");
         }
     }
 
@@ -329,6 +337,12 @@ public class AegisVpnService extends VpnService implements Runnable {
             }
         }
 
+        if (VpnService.prepare(this) != null) {
+            Log.w(TAG, "VPN permission not granted; stopping instead of looping.");
+            stopVpn(true);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         sUserExplicitStop = false;
         if (prefs != null) {
             prefs.edit().putBoolean("shield_enabled", true).apply();
@@ -444,7 +458,6 @@ public class AegisVpnService extends VpnService implements Runnable {
             dnsForwarder.clearCache();
         }
         forceSaveStats();
-        System.gc();
     }
 
     @Override
@@ -650,7 +663,7 @@ public class AegisVpnService extends VpnService implements Runnable {
                         // 1. DUAL-STACK TCP RST: Immediately abort Android Private DNS (port 853) probes in < 0.01ms!
                         if (ipVersion == 4 && length >= 40 && (packetBuffer[9] & 0xFF) == 6) {
                             int ipHeaderLen = (packetBuffer[0] & 0x0F) * 4;
-                            if (length >= ipHeaderLen + 20) {
+                            if (ipHeaderLen >= 20 && length >= ipHeaderLen + 20) {
                                 int destPort = ((packetBuffer[ipHeaderLen + 2] & 0xFF) << 8) | (packetBuffer[ipHeaderLen + 3] & 0xFF);
                                 if (destPort == 853) {
                                     byte[] rstPacket = createIpv4TcpReset(packetBuffer, length, ipHeaderLen);
@@ -704,8 +717,9 @@ public class AegisVpnService extends VpnService implements Runnable {
                             saveStats();
                             maybeUpdateNotification();
 
-                            if (sTrafficListener != null) {
-                                sTrafficListener.onTrafficEvent(query.qName, match.category, true, latencyStr);
+                            TrafficListener listener = sTrafficListener;
+                            if (listener != null) {
+                                listener.onTrafficEvent(query.qName, match.category, true, latencyStr);
                             }
                         } else {
                             // CLEAN QUERY: Transparent raw UDP forward & in-memory cache
@@ -733,8 +747,9 @@ public class AegisVpnService extends VpnService implements Runnable {
                                                 long elapsedUs = (System.nanoTime() - startTime) / 1000;
                                                 String latencyStr = (elapsedUs / 1000.0) + "ms";
 
-                                                if (sTrafficListener != null && !isSinkholePayload(rawDnsResponse, query)) {
-                                                    sTrafficListener.onTrafficEvent(query.qName, "Clean Traffic", false, latencyStr);
+                                                TrafficListener listener = sTrafficListener;
+                                                if (listener != null && !isSinkholePayload(rawDnsResponse, query)) {
+                                                    listener.onTrafficEvent(query.qName, "Clean Traffic", false, latencyStr);
                                                 }
                                             } catch (Throwable t) {
                                                 Log.w(TAG, "DNS resolution task exception: " + t.getMessage());
