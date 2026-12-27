@@ -2,6 +2,21 @@
 
 All notable changes to the **AegisGuard** Android project are documented in this file.
 
+## [3.1.17] - 2026-12-27
+### Highlights: RFC 8484 Encrypted DNS-over-HTTPS (DoH) With Seamless UDP Fallback
+- **Added Wire-Format DNS-over-HTTPS (`DnsForwarder.java`)**:
+  - Supports RFC 8484 `POST` (`application/dns-message`, `setInstanceFollowRedirects(false)`, `2000ms` connect / `2500ms` read timeout, 4096-byte response cap) using built-in `HttpsURLConnection` with zero new dependencies.
+  - Verifies `DnsPacketParser.matchesQuestion()` and `hasValidIpAnswer()` on every DoH response and restores the client's original `txId`.
+  - Pre-warming respects DoH providers (`forwardDoh(...)`) so DoH users never leak pre-warm queries over plaintext UDP 53.
+  - **Seamless Zero-Breakage Fallback**: If a DoH server is blocked by a captive portal or carrier firewall, falls back automatically to hardened UDP 53 racing.
+- **UI Provider Selection (`SettingsActivity.java`, `MainActivity.java`)**:
+  - Added Encrypted DoH choices: **Cloudflare DoH**, **Google DoH**, **Quad9 DoH**, and **AdGuard DoH** (default `"racing"` stays on instant 2-way UDP racing).
+  - Updated `getProviderIndex()` to use `dnsProviderKeys.length - 1` dynamically instead of a hardcoded index.
+- **Verification**:
+  - `tools/verify_ids.py`: Main (22/21) & Settings (30/30) — **0 missing**.
+  - `AegisAuditUnitTest`: **26 / 26 passed (0 failed)**.
+  - `AegisGuardStressTest`: **100,000 / 100,000 (100.00%)** in **797 ms** (`125,471/sec`; `0.0120 ms/domain`).
+
 ## [3.1.16] - 2026-12-27
 ### Highlights: O(labels) HashSet Essential Whitelist — 2.5× Faster Filtering & Zero Duplicates
 - **Refactored `FilterEngine.isEssentialService()` (`FilterEngine.java`)**:

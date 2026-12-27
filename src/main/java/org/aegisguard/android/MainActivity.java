@@ -667,7 +667,15 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
 
         if (tvUpstreamStatus != null) {
             String provider = settingsPrefs.getString(SettingsActivity.KEY_DNS_PROVIDER, "racing");
-            if ("cloudflare".equals(provider)) {
+            if ("doh_cloudflare".equals(provider)) {
+                tvUpstreamStatus.setText("Cloudflare Encrypted DoH (HTTPS)");
+            } else if ("doh_google".equals(provider)) {
+                tvUpstreamStatus.setText("Google Encrypted DoH (HTTPS)");
+            } else if ("doh_quad9".equals(provider)) {
+                tvUpstreamStatus.setText("Quad9 Encrypted DoH (HTTPS)");
+            } else if ("doh_adguard".equals(provider)) {
+                tvUpstreamStatus.setText("AdGuard Encrypted DoH (HTTPS)");
+            } else if ("cloudflare".equals(provider)) {
                 tvUpstreamStatus.setText("Cloudflare Anycast (1.1.1.1)");
             } else if ("google".equals(provider)) {
                 tvUpstreamStatus.setText("Google Public DNS (8.8.8.8)");

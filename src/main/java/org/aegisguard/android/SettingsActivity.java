@@ -95,15 +95,23 @@ public class SettingsActivity extends Activity {
 
     private final String[] dnsProviderNames = {
         "Aegis Turbo Racing (Cloudflare + Google + ISP) [Fastest]",
-        "Cloudflare Anycast (1.1.1.1 & 1.0.0.1) [Privacy]",
-        "Google Public DNS (8.8.8.8 & 8.8.4.4) [Reliable]",
-        "Quad9 Swiss DNS (9.9.9.9 & 149.112.112.112) [Secure]",
-        "AdGuard DNS (94.140.14.14 & 94.140.15.15) [Filtering]",
+        "Cloudflare Encrypted DoH (HTTPS) [Private]",
+        "Google Encrypted DoH (HTTPS) [Private + ECS]",
+        "Quad9 Encrypted DoH (HTTPS) [Secure]",
+        "AdGuard Encrypted DoH (HTTPS) [Filtering]",
+        "Cloudflare Anycast (1.1.1.1 & 1.0.0.1) [UDP]",
+        "Google Public DNS (8.8.8.8 & 8.8.4.4) [UDP]",
+        "Quad9 Swiss DNS (9.9.9.9 & 149.112.112.112) [UDP]",
+        "AdGuard DNS (94.140.14.14 & 94.140.15.15) [UDP]",
         "Custom Upstream DNS Server (Enter IPv4)"
     };
 
     private final String[] dnsProviderKeys = {
         "racing",
+        "doh_cloudflare",
+        "doh_google",
+        "doh_quad9",
+        "doh_adguard",
         "cloudflare",
         "google",
         "quad9",
@@ -276,7 +284,7 @@ public class SettingsActivity extends Activity {
 
     private int getProviderIndex(String key) {
         if (key != null && key.startsWith("custom:")) {
-            return 5;
+            return dnsProviderKeys.length - 1;
         }
         for (int i = 0; i < dnsProviderKeys.length; i++) {
             if (dnsProviderKeys[i].equals(key)) {

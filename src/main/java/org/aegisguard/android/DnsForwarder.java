@@ -474,7 +474,95 @@ public class DnsForwarder {
      * Executes line-rate Dual-Stack Anycast & Local Edge racing with zero-latency forwarding.
      * Prioritizes ECS-preserving resolvers for video CDNs and eliminates artificial NODATA delays.
      */
+    private static boolean isDohProvider(String provider) {
+        return provider != null && provider.startsWith("doh_");
+    }
+
+    private static String getDohEndpoint(String provider) {
+        if ("doh_cloudflare".equals(provider)) return "https://cloudflare-dns.com/dns-query";
+        if ("doh_google".equals(provider)) return "https://dns.google/dns-query";
+        if ("doh_quad9".equals(provider)) return "https://dns.quad9.net/dns-query";
+        if ("doh_adguard".equals(provider)) return "https://dns.adguard-dns.com/dns-query";
+        return null;
+    }
+
+    /**
+     * Resolves a wire-format DNS query over RFC 8484 DNS-over-HTTPS (POST application/dns-message).
+     * Automatically falls back to hardened UDP racing if the DoH endpoint is unreachable.
+     */
+    private byte[] forwardDoh(String endpoint, byte[] queryPayload, int expectedTxId, int qType, String qName) {
+        if (endpoint == null || queryPayload == null || queryPayload.length < 12) return null;
+        javax.net.ssl.HttpsURLConnection conn = null;
+        java.io.InputStream in = null;
+        try {
+            java.net.URL url = new java.net.URL(endpoint);
+            conn = (javax.net.ssl.HttpsURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(2000);
+            conn.setReadTimeout(2500);
+            conn.setRequestProperty("Content-Type", "application/dns-message");
+            conn.setRequestProperty("Accept", "application/dns-message");
+            conn.setRequestProperty("User-Agent", "AegisGuard-DoH/3.1");
+
+            int upstreamTxId = 0; // RFC 8484 recommends ID=0 for DoH queries
+            byte[] reqBody = Arrays.copyOf(queryPayload, queryPayload.length);
+            reqBody[0] = (byte) ((upstreamTxId >> 8) & 0xFF);
+            reqBody[1] = (byte) (upstreamTxId & 0xFF);
+            conn.setFixedLengthStreamingMode(reqBody.length);
+
+            try (java.io.OutputStream out = conn.getOutputStream()) {
+                out.write(reqBody);
+                out.flush();
+            }
+
+            if (conn.getResponseCode() != java.net.HttpURLConnection.HTTP_OK) {
+                return null;
+            }
+
+            in = conn.getInputStream();
+            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream(512);
+            byte[] buf = new byte[1024];
+            int total = 0;
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                total += n;
+                if (total > 4096) return null;
+                baos.write(buf, 0, n);
+            }
+            byte[] resp = baos.toByteArray();
+            if (resp.length < 12) return null;
+            if (!DnsPacketParser.matchesQuestion(resp, qName, qType)) return null;
+            resp[0] = (byte) ((expectedTxId >> 8) & 0xFF);
+            resp[1] = (byte) (expectedTxId & 0xFF);
+            int rcode = resp[3] & 0x0F;
+            int ancount = ((resp[6] & 0xFF) << 8) | (resp[7] & 0xFF);
+            if (rcode == 0 && ancount > 0 && !DnsPacketParser.hasValidIpAnswer(resp, qType)) {
+                return null;
+            }
+            return resp;
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (in != null) {
+                try { in.close(); } catch (Throwable ignored) {}
+            }
+            if (conn != null) {
+                try { conn.disconnect(); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
     private byte[] forwardUpstream(byte[] queryPayload, int expectedTxId, int qType, String qName) {
+        String provider = this.selectedProvider;
+        if (isDohProvider(provider)) {
+            byte[] dohResp = forwardDoh(getDohEndpoint(provider), queryPayload, expectedTxId, qType, qName);
+            if (dohResp != null) {
+                return dohResp;
+            }
+            // Seamless zero-breakage fallback to hardened UDP racing if DoH is blocked/unreachable
+        }
         DatagramSocket socket = borrowProtectedSocket();
         if (socket == null) return null;
 
@@ -766,6 +854,30 @@ public class DnsForwarder {
                     "cloudflare.com", "fastly.net", "cloudfront.net", "akamaized.net"
                 };
 
+                String provider = selectedProvider;
+                if (isDohProvider(provider)) {
+                    String dohUrl = getDohEndpoint(provider);
+                    int txId = 0x7000;
+                    int[] qtypes = hasPhysicalIpv6 ? new int[] { 1, 28 } : new int[] { 1 };
+                    for (String domain : hotDomains) {
+                        for (int qtype : qtypes) {
+                            try {
+                                String key = domain + "#" + qtype;
+                                if (!cache.containsKey(key)) {
+                                    txId = (txId + 1) & 0xFFFF;
+                                    byte[] queryPacket = buildSyntheticDnsQuery(domain, qtype, txId);
+                                    byte[] dohResp = forwardDoh(dohUrl, queryPacket, txId, qtype, domain);
+                                    if (dohResp != null && dohResp.length >= 12 && (dohResp[3] & 0x0F) == 0) {
+                                        putCache(key, dohResp);
+                                    }
+                                }
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+                    Log.i(TAG, "Encrypted DoH pre-warming complete. Active RAM records: " + cache.size());
+                    return;
+                }
+
                 DatagramSocket prewarmSocket = borrowProtectedSocket();
                 if (prewarmSocket == null) return;
                 try {
@@ -785,7 +897,7 @@ public class DnsForwarder {
 
                                     // Honor user's chosen DNS provider; use ECS-capable Google 8.8.8.8 only in "racing" mode
                                     InetAddress primary;
-                                    if ("racing".equals(selectedProvider) || upstreamServers.isEmpty()) {
+                                    if ("racing".equals(provider) || upstreamServers.isEmpty()) {
                                         primary = InetAddress.getByName("8.8.8.8");
                                     } else {
                                         primary = upstreamServers.get(0);
@@ -798,7 +910,10 @@ public class DnsForwarder {
                                     if (respLen >= 12) {
                                         int respTxId = ((recvBuf[0] & 0xFF) << 8) | (recvBuf[1] & 0xFF);
                                         if (respTxId == txId && (recvBuf[3] & 0x0F) == 0) {
-                                            putCache(key, Arrays.copyOf(recvBuf, respLen));
+                                            byte[] respCopy = Arrays.copyOf(recvBuf, respLen);
+                                            if (DnsPacketParser.matchesQuestion(respCopy, domain, qtype)) {
+                                                putCache(key, respCopy);
+                                            }
                                         }
                                     }
                                 }
