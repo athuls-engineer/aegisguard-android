@@ -90,6 +90,13 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
     private long displayedTrackersCount = 0;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable liveStatsTicker = new Runnable() {
+        @Override
+        public void run() {
+            refreshCountersOnly();
+            mainHandler.postDelayed(this, 1000L);
+        }
+    };
     private static final LinkedList<String> recentLogs = new LinkedList<>();
     private final DecimalFormat dataFormat = new DecimalFormat("#,##0.0");
     private SharedPreferences statsPrefs;
@@ -411,6 +418,8 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
             AegisVpnService.addStateListener(this);
             applyState(AegisVpnService.isRunning.get());
             AegisVpnService.updateQuickSettingsTile(this);
+            mainHandler.removeCallbacks(liveStatsTicker);
+            mainHandler.postDelayed(liveStatsTicker, 1000L);
         } catch (Throwable t) {
             android.util.Log.e("MainActivity", "Error in onResume", t);
         }
@@ -418,6 +427,7 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
 
     @Override
     protected void onPause() {
+        mainHandler.removeCallbacks(liveStatsTicker);
         AegisVpnService.setTrafficListener(null);
         AegisVpnService.removeStateListener(this);
         super.onPause();
@@ -956,22 +966,48 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
             .show();
     }
 
-    private void animateCounter(final TextView textView, long startVal, long endVal) {
-        if (startVal == endVal) {
-            textView.setText(String.format("%,d", endVal));
+    private void refreshCountersOnly() {
+        if (tvAdsBlocked == null || tvTrackersBlocked == null || tvDataSaved == null) return;
+        long targetAds = AegisVpnService.adsBlockedCount.get();
+        long targetTrackers = AegisVpnService.trackersBlockedCount.get();
+        double mbSaved = AegisVpnService.bytesSaved.get() / 1000000.0;
+
+        if (targetAds != displayedAdsCount) {
+            animateCounter(tvAdsBlocked, displayedAdsCount, targetAds);
+            displayedAdsCount = targetAds;
+        }
+        if (targetTrackers != displayedTrackersCount) {
+            animateCounter(tvTrackersBlocked, displayedTrackersCount, targetTrackers);
+            displayedTrackersCount = targetTrackers;
+        }
+        tvDataSaved.setText(dataFormat.format(mbSaved) + " MB");
+    }
+
+    private void animateCounter(final TextView textView, final long startVal, final long endVal) {
+        Object existing = textView.getTag();
+        if (existing instanceof ValueAnimator) {
+            ((ValueAnimator) existing).cancel();
+            textView.setTag(null);
+        }
+
+        long delta = Math.abs(endVal - startVal);
+        if (delta == 0 || delta <= 5) {
+            textView.setText(String.format(java.util.Locale.US, "%,d", endVal));
             return;
         }
 
-        ValueAnimator animator = ValueAnimator.ofFloat(startVal, endVal);
-        animator.setDuration(400);
+        final ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(300);
         animator.setInterpolator(new DecelerateInterpolator());
         animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override
             public void onAnimationUpdate(ValueAnimator animation) {
-                long current = Math.round((float) animation.getAnimatedValue());
-                textView.setText(String.format("%,d", current));
+                float frac = (float) animation.getAnimatedValue();
+                long current = startVal + Math.round((endVal - startVal) * (double) frac);
+                textView.setText(String.format(java.util.Locale.US, "%,d", current));
             }
         });
+        textView.setTag(animator);
         animator.start();
     }
 
@@ -998,7 +1034,7 @@ public class MainActivity extends Activity implements AegisVpnService.TrafficLis
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                updateUiState();
+                refreshCountersOnly();
                 String line = String.format("[%s] %s: %s", latency, (blocked ? "SINKHOLED" : "PASSED"), domain);
                 synchronized (recentLogs) {
                     recentLogs.addFirst(line);

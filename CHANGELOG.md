@@ -2,6 +2,12 @@
 
 All notable changes to the **AegisGuard** Android project are documented in this file.
 
+## [3.1.19] - 2026-12-27
+### Highlights: Smooth Real-Time Telemetry Updates & Overlapping Counter Animator Fix
+- **Fixed Overlapping Counter Animators (`MainActivity.java`)**:
+  - Previously, every `onTrafficEvent()` called full `applyState()`, spawning a new 400ms `ValueAnimator.ofFloat(...)` without cancelling previous animators—causing visible lag/jitter and float precision drift under burst traffic.
+  - Added animator cancellation via `TextView` tag, immediate zero-lag updates for small increments (`delta <= 5`), exact `long`/`double` interpolation for larger jumps, a lightweight `refreshCountersOnly()` path on traffic events, and a foreground-only 1-second live telemetry ticker (cancelled in `onPause()`).
+
 ## [3.1.18] - 2026-12-27
 ### Highlights: DoH Fallback Visibility, Full Accessibility Labels, 38 Unit Tests & Upgraded CI
 - **Transparent DoH Fallback Status (`DnsForwarder.java`, `MainActivity.java`)**:
