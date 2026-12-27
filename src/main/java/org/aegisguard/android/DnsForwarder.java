@@ -45,9 +45,9 @@ import java.util.concurrent.Executors;
 public class DnsForwarder {
 
     private static final String TAG = "DnsForwarder";
-    private static final int SOCKET_TIMEOUT_MS = 2500;
-    private static final int RETRY_INTERVAL_MS = 120;
-    private static final int SECOND_RETRY_INTERVAL_MS = 350;
+    private static final int SOCKET_TIMEOUT_MS = 1200;
+    private static final int RETRY_INTERVAL_MS = 80;
+    private static final int SECOND_RETRY_INTERVAL_MS = 220;
     private static final long MIN_FRESH_TTL_MS = 30_000L;    // 30 seconds minimum
     private static final long DEFAULT_FRESH_TTL_MS = 300_000L; // 5 minutes fallback if no answer TTL
     private static final long MAX_FRESH_TTL_MS = 3_600_000L; // 1 hour maximum
@@ -82,6 +82,8 @@ public class DnsForwarder {
     private final Set<String> inFlightRefreshes = ConcurrentHashMap.newKeySet();
 
     public static volatile boolean lastDohFellBackToUdp = false;
+    private static volatile long dohBackoffUntilMs = 0L;
+    private static final long DOH_BACKOFF_MS = 60_000L; // 60s circuit breaker after DoH failure
 
     public static void clearCacheGlobal() {
         if (sInstance != null) {
@@ -169,6 +171,7 @@ public class DnsForwarder {
         if (provider != null) {
             this.selectedProvider = provider;
             lastDohFellBackToUdp = false;
+            dohBackoffUntilMs = 0L;
             drainSocketPool();
             refreshNetworkDns();
             prewarmHotDomains();
@@ -503,8 +506,8 @@ public class DnsForwarder {
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(2000);
-            conn.setReadTimeout(2500);
+            conn.setConnectTimeout(800);
+            conn.setReadTimeout(1000);
             conn.setRequestProperty("Content-Type", "application/dns-message");
             conn.setRequestProperty("Accept", "application/dns-message");
             conn.setRequestProperty("User-Agent", "AegisGuard-DoH/3.1");
@@ -560,10 +563,16 @@ public class DnsForwarder {
     private byte[] forwardUpstream(byte[] queryPayload, int expectedTxId, int qType, String qName) {
         String provider = this.selectedProvider;
         if (isDohProvider(provider)) {
-            byte[] dohResp = forwardDoh(getDohEndpoint(provider), queryPayload, expectedTxId, qType, qName);
-            if (dohResp != null) {
-                lastDohFellBackToUdp = false;
-                return dohResp;
+            long nowMs = System.currentTimeMillis();
+            if (nowMs >= dohBackoffUntilMs) {
+                byte[] dohResp = forwardDoh(getDohEndpoint(provider), queryPayload, expectedTxId, qType, qName);
+                if (dohResp != null) {
+                    lastDohFellBackToUdp = false;
+                    dohBackoffUntilMs = 0L;
+                    return dohResp;
+                }
+                // Circuit breaker: skip DoH for 60s so slow/blocked DoH never stalls every website
+                dohBackoffUntilMs = nowMs + DOH_BACKOFF_MS;
             }
             // Seamless zero-breakage fallback to hardened UDP racing if DoH is blocked/unreachable
             lastDohFellBackToUdp = true;
@@ -614,8 +623,22 @@ public class DnsForwarder {
                 }
             }
 
-            // Wave 1: Race top 2 resolvers in parallel (cuts UDP amplification in half while keeping instant speed)
-            int sendCount = Math.min(targets.size(), 2);
+            // Skip unreachable IPv6 upstream DNS targets when physical network has no IPv6 default route
+            if (!hasPhysicalIpv6) {
+                targets.removeIf(new java.util.function.Predicate<InetAddress>() {
+                    @Override
+                    public boolean test(InetAddress addr) {
+                        return addr instanceof Inet6Address;
+                    }
+                });
+                if (targets.isEmpty()) {
+                    try { targets.add(InetAddress.getByName("8.8.8.8")); } catch (Exception ignored) {}
+                    try { targets.add(InetAddress.getByName("1.1.1.1")); } catch (Exception ignored) {}
+                }
+            }
+
+            // Wave 1: Race top 3 IPv4/reachable resolvers in parallel for instant response (< 35ms)
+            int sendCount = Math.min(targets.size(), 3);
             // Randomize upstream TxID to reduce collision/spoofing surface on reused sockets
             int upstreamTxId = sTxRng.nextInt(0x10000);
             byte[] outgoingQuery = Arrays.copyOf(queryPayload, queryPayload.length);
@@ -696,7 +719,7 @@ public class DnsForwarder {
                     socket.receive(recvPacket);
                     int respLen = recvPacket.getLength();
                     InetAddress fromAddr = recvPacket.getAddress();
-                    if (respLen >= 12 && fromAddr != null && targets.contains(fromAddr)) {
+                    if (respLen >= 12 && fromAddr != null && isExpectedUpstream(fromAddr, targets)) {
                         int respTxId = ((recvBuffer[0] & 0xFF) << 8) | (recvBuffer[1] & 0xFF);
                         if (respTxId == upstreamTxId) {
                             byte[] respCopy = Arrays.copyOf(recvBuffer, respLen);
@@ -752,6 +775,26 @@ public class DnsForwarder {
         } finally {
             returnProtectedSocket(socket);
         }
+    }
+
+    private static String normalizeIp(String ip) {
+        if (ip == null) return "";
+        String s = ip.toLowerCase(Locale.US);
+        int pct = s.indexOf('%');
+        if (pct > 0) s = s.substring(0, pct);
+        if (s.startsWith("::ffff:")) s = s.substring(7);
+        return s;
+    }
+
+    private static boolean isExpectedUpstream(InetAddress fromAddr, List<InetAddress> targets) {
+        if (targets.contains(fromAddr)) return true;
+        String fromNorm = normalizeIp(fromAddr.getHostAddress());
+        for (InetAddress t : targets) {
+            if (t != null && fromNorm.equals(normalizeIp(t.getHostAddress()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private final java.util.concurrent.atomic.AtomicBoolean isEvicting = new java.util.concurrent.atomic.AtomicBoolean(false);

@@ -2,6 +2,14 @@
 
 All notable changes to the **AegisGuard** Android project are documented in this file.
 
+## [3.1.20] - 2026-12-27
+### Highlights: Eliminated 2.5–3s DNS Timeout Stalls & DoH Circuit Breaker
+- **Root-Cause Fixes for 3s Website Latency (`DnsForwarder.java`)**:
+  - **Normalized Upstream IP Matching (`isExpectedUpstream`)**: Fixed `targets.contains(fromAddr)` dropping valid responses on Android dual-stack IPv4-mapped IPv6 addresses (`::ffff:8.8.8.8`) or scoped addresses (`%wlan0`), which previously caused every uncached lookup to spin for the full 2.5s timeout.
+  - **60-Second DoH Circuit Breaker & Tight Timeouts**: Reduced DoH timeouts from `2000ms / 2500ms` to `800ms / 1000ms` and added a 60s backoff circuit breaker (`dohBackoffUntilMs`) so slow/blocked DoH networks immediately use fast UDP racing instead of stalling every single website load.
+  - **Skip Unreachable IPv6 Upstreams**: Filters out `Inet6Address` upstream targets when `!hasPhysicalIpv6` so Wave 1 & retry slots never hit dead IPv6 servers.
+  - **Faster Racing & Bounded Worst-Case Timeout**: Restored 3-way Wave 1 parallel racing, tightened retry intervals (`120ms → 80ms`, `350ms → 220ms`), and reduced `SOCKET_TIMEOUT_MS` from `2500ms` to `1200ms`.
+
 ## [3.1.19] - 2026-12-27
 ### Highlights: Smooth Real-Time Telemetry Updates & Overlapping Counter Animator Fix
 - **Fixed Overlapping Counter Animators (`MainActivity.java`)**:
